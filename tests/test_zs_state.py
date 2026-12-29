@@ -16,7 +16,7 @@
 
     track_zs(状态机端到端):
         - form -> extend -> upgrade_9(恰一次) -> extend -> complete 全链
-        - 12 段延伸 extended_9 与既有 find_zs 口径一致(回归锚)
+        - 13 段跨度 extended_9 与既有 find_zs 口径一致(回归锚)
         - complete 的 leave_dir(向上/向下离开)
         - new 事件 relation=up_continue(后 DD > 前 GG, 跳价构造)
         - new 事件 relation=expand 且携带高级别中枢候选 expand_zs
@@ -26,6 +26,7 @@
         - 事件 index 严格递增(当下判定的时序单调性)
 """
 
+import datetime as dt
 import unittest
 
 
@@ -150,7 +151,7 @@ class TestBuildExpandedZs(unittest.TestCase):
 class TestTrackZs(unittest.TestCase):
     """中枢状态机端到端(课 70 当下判定)"""
 
-    # 12 段延伸 + 向上离开(与 test_chan.py TestFindZS 同源 fixture,
+    # 13 段跨度 + 向上离开(与 test_chan.py TestFindZS 同源 fixture,
     # 回归锚: zd=4, zg=9, gg=12, dd=0, extended_9=True)
     ROWS_EXTEND12 = [
         ("up", 0, 10, 0, 4),
@@ -174,7 +175,7 @@ class TestTrackZs(unittest.TestCase):
         ("up", 0, 10, 0, 4),
         ("down", 10, 4, 4, 8),
         ("up", 4, 9, 8, 12),     # zs1: [4, 9]
-        ("down", 9, 5, 12, 16),  # 延伸 zs1
+        ("down", 9, 5, 12, 16),  # 反向段待定
         ("up", 5, 15, 16, 20),   # 延伸 zs1(gg -> 15)
         ("down", 15, 12, 20, 24),  # 回抽不重叠(12>9) -> zs1 完成, 向上离开
         ("up", 12, 14, 24, 28),  # zs2 窗口: [5,6,7]
@@ -187,7 +188,7 @@ class TestTrackZs(unittest.TestCase):
         ("up", 0, 10, 0, 4),
         ("down", 10, 4, 4, 8),
         ("up", 4, 9, 8, 12),      # zs1: [4, 9], 波动区间 [0, 10]
-        ("down", 9, 5, 12, 16),   # 延伸 zs1
+        ("down", 9, 5, 12, 16),   # 反向段待定
         ("down", 12, 10.5, 16, 20),  # 跳价, 区间 [10.5, 12] 不触 [4,9]
         # -> zs1 完成, 向上离开
         ("up", 10.5, 16, 20, 24),
@@ -196,16 +197,111 @@ class TestTrackZs(unittest.TestCase):
         # 波动区间 [10.5, 16], DD(10.5) > 前 GG(10)
     ]
 
+    @staticmethod
+    def _legs(nodes):
+        return mk_xds([("up" if b > a else "down", a, b, i, i + 1)
+                       for i, (a, b) in enumerate(zip(nodes, nodes[1:]))])
+
+    def test_continuous_connector_and_causal_prefixes(self):
+        """课20定理二，双向连接段不参与两侧波动，逐段不预发事件。"""
+        from chan import classify_trend, track_zs, zs_relation
+        nodes = [55, 40, 48, 42, 65, 56, 64, 57, 72]
+        for prices, relation in ((nodes, "up_continue"),
+                                 ([150 - p for p in nodes], "down_continue")):
+            legs = self._legs(prices)
+            centers, events = track_zs(legs)
+            self.assertEqual([(e.kind, e.index) for e in events],
+                             [("form", 2), ("complete", 4), ("new", 6)])
+            self.assertEqual(events[-1].detail["first_index"], 4)
+            self.assertEqual(events[-1].detail["relation"], relation)
+            self.assertEqual(zs_relation(*centers), relation)
+            self.assertEqual(classify_trend(centers)[0]["type"], "趋势")
+            for z, i in zip(centers, (0, 4)):
+                self.assertEqual((z.dd, z.gg, z.xd_count, z.start_dt, z.end_dt),
+                                 (min(prices[i:i+4]), max(prices[i:i+4]), 3,
+                                  "d%d" % i, "d%d" % (i+3)))
+            for stop in range(len(legs)+1):
+                zs, seen = track_zs(legs[:stop])
+                self.assertEqual([e.to_dict() for e in seen],
+                                 [e.to_dict() for e in events if e.index < stop])
+                self.assertEqual([z.to_dict() for z in zs],
+                                 [z.to_dict() for z, n in zip(centers, (3, 7)) if n <= stop])
+
+    def test_return_boundary_and_independent_connector(self):
+        """课20核心触沿可延伸，波动触沿不能判趋势。"""
+        from chan import track_zs
+        head = [55, 40, 48, 42, 65]
+        for low in (47, 48):  # 回到核心或触上沿，才纳入中间反向段的跨度
+            zs, events = track_zs(self._legs(head + [low]))
+            self.assertEqual([(e.kind, e.index) for e in events], [("form", 2), ("extend", 4)])
+            z = zs[0]
+            self.assertEqual((z.zd, z.zg, z.dd, z.gg, z.xd_count, z.end_dt),
+                             (42, 48, 40, 65, 5, "d5"))
+        for low in (53, 55):  # 回试脱离核心，但波动范围相交或相触
+            zs, events = track_zs(self._legs(head + [low, 64, 57]))
+            self.assertEqual(zs[0].gg, 55)
+            detail = events[-1].detail
+            self.assertEqual(detail["relation"], "expand")
+            candidate = detail["expand_zs"]
+            if low == 55:
+                self.assertIsNone(candidate)
+            else:
+                self.assertEqual((candidate["zd"], candidate["zg"], candidate["xd_count"]),
+                                 (53, 55, 3))
+
+    def test_raw_bars_reach_trend_candidate_only_on_departure(self):
+        """课20分离条件与课37新极值的笔级候选，含端点和观察时点。"""
+        import chan
+        nodes = [55, 40, 48, 42, 65, 56, 64, 57, 72]
+        for prices, sign, direction in ((nodes, 1, "up"),
+                                        ([150 - p for p in nodes], -1, "down")):
+            values = [prices[0] - sign]
+            for a, b in zip(prices, prices[1:]):
+                values.extend(a + (b-a)*j/5 for j in range(5))
+            values.extend([prices[-1], prices[-1] - sign])
+            bars = [dict(dt=str(dt.date(2020, 1, 1) + dt.timedelta(days=i)),
+                         open=p, high=p+.1, low=p-.1, close=p, volume=1)
+                    for i, p in enumerate(values)]
+            for stop in range(1, len(bars)):
+                self.assertEqual(chan.analyze_bars(bars[:stop]).trend_bc, [])
+            result = chan.analyze_bars(bars)
+            points = result.sell_points if direction == "up" else result.buy_points
+            self.assertEqual([(p["type"], p["dt"]) for p in points], [(1, bars[-2]["dt"])])
+            self.assertEqual([(e["direction"], e["dt"], e["price"], e["zs_idx"])
+                              for e in result.trend_bc],
+                             [(direction, bars[-2]["dt"], prices[-1] + sign*.1, 1)])
+
+    def test_trend_candidate_requires_current_pair_and_new_extreme(self):
+        """课37连接与离开须属于同一对中枢，且比较腿均有实际跨度。"""
+        from chan import find_trend_bc, find_zs
+        legs = self._legs([55, 40, 48, 42, 65, 56, 64, 57, 72])
+        zs = find_zs(legs)
+        bars = [dict(dt="d%d" % i) for i in range(9)]
+        hist = [0, 0, 0, 4, 4, 0, 0, 1, 1]
+        self.assertEqual(len(find_trend_bc(legs, zs, bars, hist)), 1)
+        # 触及末中枢 GG 和错向末笔都不能以连接段走强为由给出候选。
+        for price in (65, 53):
+            last = mk_xds([("up" if price == 65 else "down", 57, price, 7, 8)])
+            self.assertEqual(find_trend_bc(legs[:-1] + last, zs, bars, hist), [])
+        # 末对不分离，不得跨中枢回取旧对。首尾同点不能当作完整比较腿。
+        self.assertEqual(find_trend_bc(legs, zs + [zs[-1]], bars, hist), [])
+        zs[-1].end_dt = "d8"
+        self.assertEqual(find_trend_bc(legs, zs, bars, hist), [])
+        zs[-1].end_dt = "d7"
+        zs[-1].start_dt = "d3"
+        self.assertEqual(find_trend_bc(legs, zs, bars, hist), [])
+
     def test_full_event_chain_with_upgrade_9(self):
-        # form -> extend*5 -> upgrade_9 -> extend*4 -> complete 全链
+        # 同向 Z 段确认延伸，反向段不预发事件。
         from chan.zs import track_zs
         xds = mk_xds(self.ROWS_EXTEND12)
         zss, events = track_zs(xds)
         kinds = [e.kind for e in events]
         self.assertEqual(
             kinds,
-            ["form"] + ["extend"] * 5 + ["upgrade_9"] + ["extend"] * 4
+            ["form"] + ["extend"] * 2 + ["upgrade_9"] + ["extend"] * 2
             + ["complete"])
+        self.assertEqual([e.index for e in events], [2, 4, 6, 8, 10, 12, 13])
         # upgrade_9 恰一次, 触发段 index=8(窗口 3 段 + 延伸 6 段 = 9 段)
         ups = [e for e in events if e.kind == "upgrade_9"]
         self.assertEqual(len(ups), 1)
@@ -249,14 +345,14 @@ class TestTrackZs(unittest.TestCase):
         cand = new.detail["expand_zs"]
         self.assertIsNotNone(cand)
         # 连接段: 前中枢末段(index 4)之后至新中枢首段(index 5)之前为空
-        # -> 取新中枢首段(离开段)区间 [12, 15] 为连接段
-        # 三单元: zd = max(0, 12, 12) = 12, zg = min(15, 15, 15) = 15
+        # -> 无独立连接段，只用两侧的波动交集
+        # 后中枢首段不能在两个角色里重复计数
         self.assertEqual(cand["zd"], 12.0)
         self.assertEqual(cand["zg"], 15.0)
         self.assertEqual(cand["gg"], 15.0)
         self.assertEqual(cand["dd"], 0.0)
         self.assertEqual(cand["direction"], "up")
-        self.assertEqual(cand["xd_count"], 3)
+        self.assertEqual(cand["xd_count"], 2)
         # 中枢边界与既有 find_zs 口径一致(回归锚)
         self.assertEqual([z.zd for z in zss], [4.0, 12.5])
         self.assertEqual([z.zg for z in zss], [9.0, 14.0])
@@ -282,16 +378,15 @@ class TestTrackZs(unittest.TestCase):
 
     def test_down_leave_direction(self):
         # 向下离开: 离开段区间整体在中枢下方 -> leave_dir == "down"
-        # (镜像的向下离开同样需要跳价: 连续交替段中向下离开段的
-        #  high 必然 >= 前延伸段终点, 会先触 [ZD,ZG] 变成延伸)
+        # 这里保留跳价构造，连续交替的双向场景单独核验。
         from chan.zs import track_zs
         rows = [
             ("down", 20, 12, 0, 4),
             ("up", 12, 17, 4, 8),
             ("down", 17, 13, 8, 12),     # zs1: [13, 17], 波动 [12, 20]
-            ("up", 13, 16, 12, 16),      # 延伸(xd_count=4)
+            ("up", 13, 16, 12, 16),      # 待定(xd_count=3)
             ("down", 16, 13.5, 16, 20),  # 延伸(xd_count=5)
-            ("up", 13.5, 16.8, 20, 24),  # 延伸(xd_count=6)
+            ("up", 13.5, 16.8, 20, 24),  # 待定(xd_count=5)
             ("down", 9, 7.5, 24, 28),    # 跳价, 区间 [7.5, 9] 不触 [13,17]
             # -> zs1 完成, 向下离开
         ]
@@ -301,9 +396,10 @@ class TestTrackZs(unittest.TestCase):
         self.assertEqual(len(completes), 1)
         self.assertEqual(completes[0].detail["leave_dir"], "down")
         self.assertEqual(completes[0].index, 6)
-        # 事件链: form(2) + extend(3,4,5) + complete(6)
+        # 事件链: form(2) + extend(4) + complete(6)
         self.assertEqual([e.kind for e in events],
-                         ["form", "extend", "extend", "extend", "complete"])
+                         ["form", "extend", "complete"])
+        self.assertEqual([e.index for e in events], [2, 4, 6])
 
     def test_find_zs_equals_track_zs(self):
         # find_zs 是 track_zs 的薄包装: 三组 fixture 逐位一致

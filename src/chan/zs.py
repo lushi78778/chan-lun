@@ -10,12 +10,13 @@ chan.zs —— 中枢识别(线段重叠)、走势类型与中枢状态机
      前三个线段: ZG = min(三线段高点), ZD = max(三线段低点);
      (简化公式(课20): [max(a2,c2), min(a1,c1)], 用与中枢方向一致的
       第一、三线段区间重叠确定)
-     另记录 GG = max(所有构成线段高点), DD = min(所有构成线段低点)。
+     课20“n 遍历中枢中所有 Zn”。GG/DD 只统计与首段同向的 Z 段高低点。
+     笔、线段仅作给定级别的近似输入, 不自动证明其为完整次级别走势。
 
-  中枢延伸(课20 开篇/中枢中心定理一): "所有围绕走势中枢产生的前后
-     两个次级波动都必须至少有一个触及走势中枢的区间"——延伸等价于
-     任意后续次级段区间 [dn,gn] 与 [ZD,ZG] 有重叠; 若某段完全离开
-     (dn>ZG 或 gn<ZD), "则必然产生高级别的走势中枢或趋势及延续"。
+  中枢延伸(课18定理三、课20中心定理一): 连续交替输入下, 首三段
+     A、B、C 中 A、C 是 Z 段。后续反向段可跨沿离开, 先不归入中枢;
+     下一同向 Z 段回到或触及核心才确认延伸。完全脱离核心的回试
+     参与新中枢搜索, 两中枢之间的连接段不计入任一中枢波动。
      延伸达 9 段(3x3)构成大一级别中枢(课69: "九段可延伸成5分钟中枢,
      可不等于5分钟中枢就一定是九段"——九段是升级的充分特例)。
 
@@ -27,8 +28,8 @@ chan.zs —— 中枢识别(线段重叠)、走势类型与中枢状态机
 
   中枢扩展(课20/走势级别延续定理二): "更大级别缠中说禅走势中枢产生,
      当且仅当围绕连续两个同级别缠中说禅走势中枢产生的波动区间产生
-     重叠"。扩展时按课20 中枢公式在高级别上重构: 前中枢(作为一个
-     次级别单元, 区间=[DD,GG]) + 连接段 + 后中枢 三单元重叠。
+     重叠"。扩展候选取前后中枢波动交集, 有独立连接段时优先取
+     三者重叠。这是工程近似, 不据此确认高级别走势。
 
   中枢状态机(track_zs, 课70 当下判定): 中枢形成后理论上只有三种
      走势——1、三买后新同级别中枢; 2、三卖后新同级别中枢;
@@ -52,13 +53,15 @@ class ZS(object):
 
     属性:
         zd / zg: 中枢下沿 / 上沿(区间 [ZD, ZG] = 前三段重叠区间)。
-        gg / dd: 构成中枢的所有线段的最高点 / 最低点(含延伸段)。
+        gg / dd: 普通中枢的 Z 段最高点 / 最低点(含已延伸的 Z 段)。
+            扩展候选单独取两侧与已有连接区间的整体高低范围。
             注意: GG >= ZG, DD <= ZD; "破位"通常指价格离开 [DD, GG]
             之外, 而"中枢有效"指重叠区间 [ZD, ZG]。
-        start_dt / end_dt: 中枢形成时间 / 最后延伸段的结束时间。
+        start_dt / end_dt: 首段起点 / 最近已纳入的 Z 段终点, 均非实际可见时刻。
         direction: 形成中枢的第一线段方向(记录中枢的"来源方向")。
-        xd_count: 参与中枢的线段数(延伸会累加)。
-        extended_9: 是否延伸超过 9 段(更大级别中枢, 仅标记不另处理)。
+        xd_count: 首段至最近确认的 Z 段的总段数(含其间反向段)。
+            扩展候选则记录参与交集的单元数(2 或 3)。
+        extended_9: 是否延伸达到 9 段(更大级别中枢, 仅标记不另处理)。
     """
 
     __slots__ = ["zd", "zg", "gg", "dd", "start_dt", "end_dt",
@@ -68,13 +71,13 @@ class ZS(object):
                  start_dt: Any, end_dt: Any, direction: str, n: int):
         self.zd = zd          # 中枢下沿
         self.zg = zg          # 中枢上沿
-        self.gg = gg          # 构成线段的最高点
-        self.dd = dd          # 构成线段的最低点
+        self.gg = gg          # 构成中枢的 Z 段最高点
+        self.dd = dd          # 构成中枢的 Z 段最低点
         self.start_dt = start_dt
         self.end_dt = end_dt
         self.direction = direction   # 形成中枢的第一线段方向
         self.xd_count = n
-        self.extended_9 = False      # 是否延伸超过 9 段(更大级别)
+        self.extended_9 = False      # 是否延伸达到 9 段(更大级别)
 
     def to_dict(self) -> Dict[str, Any]:
         """转 dict(测试/存档用), dt 统一转字符串"""
@@ -89,7 +92,7 @@ class ZsEvent(object):
 
     kind 取值:
         "form"      中枢成立: 前三个连续次级别段重叠部分确定(课20);
-        "extend"    中枢延伸: 某后续段区间与 [ZD,ZG] 有重叠(定理一);
+        "extend"    中枢延伸: 后续 Z 段区间与 [ZD,ZG] 有重叠(定理一);
         "upgrade_9" 延伸达 9 段, 构成大一级别中枢(课69 九段特例);
         "complete"  中枢完成: 某段完全离开 [ZD,ZG], "必然产生高级别的
                     走势中枢或趋势及延续"(定理一), detail.leave_dir
@@ -104,9 +107,8 @@ class ZsEvent(object):
         index: 触发事件的次级别段下标(0 起, 指向 xds 列表; form/new
             为确认重叠的第三段下标, detail.first_index 记录中枢首段
             下标);
-        dt: 触发时间 = 确认该事件的段 end_dt(延伸/升级/完成取触发段,
-            form/new 取第三段——中枢在第三段完成时才"当下可知",
-            事件流时间单调, 无未来函数);
+        dt: 触发段 end_dt, form/new 取第三段。实际确认时间依赖源单元
+            的可见性, 不能按此端点回填信号;
         detail: 事件明细 dict(见上表)。
     """
 
@@ -144,7 +146,7 @@ def zs_relation(prev: ZS, curr: ZS) -> str:
     中枢。"
 
     返回:
-        "down_continue": 后 GG < 前 DD(严格不等号, 按) —— 下跌及其延续;
+        "down_continue": 后 GG < 前 DD(严格不等号) —— 下跌及其延续;
         "up_continue":   后 DD > 前 GG —— 上涨及其延续;
         "expand":        其余情形 —— 区间不重叠但波动区间重叠(定理二
                          扩展两分支), 或 [ZD,ZG] 区间自身重叠(课20 开篇:
@@ -168,16 +170,14 @@ def build_expanded_zs(prev: ZS, curr: ZS, conn_low: float, conn_high: float,
     """扩展时构造更高级别中枢候选(课20 中枢公式, 纯函数)
 
     原文依据(课20): 中枢由前三个连续次级别走势类型的重叠部分确定,
-    区间 = [max(各单元低点), min(各单元高点)]。扩展发生时, 前中枢、
-    连接段、后中枢构成高级别上的三个连续次级别单元——前/后中枢作为
-    一个单元取其整个波动区间 [DD, GG](课20: "在5分钟中枢里, 看1分钟
-    走势类型的重叠, 是把整个走势类型的波动区域算在一起看"——课70
-    对中枢单元区间的口径说明)。
+    区间 = [max(各单元低点), min(各单元高点)]。扩展发生时, 工程上将前中枢、
+    独立连接段、后中枢作为三个单元, 两侧取整个波动区间 [DD, GG]。
+    此近似只生成候选, 不证明三者均为完整的次级别走势。
 
     参数:
         prev / curr: 前后两个同级别中枢(zs_relation 应为 "expand");
         conn_low / conn_high: 两中枢之间连接段的最低/最高价(多段时取
-            并集; 若后中枢首段即离开段, 取该离开段区间);
+            最低点与最高点, 不含两侧中枢成员);
         start_dt / end_dt: 高级别中枢起止时间(默认取 prev.start_dt /
             curr.end_dt)。
 
@@ -188,20 +188,22 @@ def build_expanded_zs(prev: ZS, curr: ZS, conn_low: float, conn_high: float,
         (定理二): zd = max(prev.dd, curr.dd), zg = min(prev.gg,
         curr.gg); 仍退化(如两波动区间仅端点相触)则返回 None。
     """
-    gg = max(prev.gg, conn_high, curr.gg)
-    dd = min(prev.dd, conn_low, curr.dd)
-    # 课20 公式: 三次级别单元的重叠区间
-    zd = max(prev.dd, conn_low, curr.dd)
-    zg = min(prev.gg, conn_high, curr.gg)
-    if zd >= zg:
-        # 连接段口径退化 -> 退回定理二波动区间重叠口径
-        zd = max(prev.dd, curr.dd)
-        zg = min(prev.gg, curr.gg)
-        n = 2
-    else:
-        n = 3
+    return _expanded_candidate(prev, curr, (conn_low, conn_high), start_dt, end_dt)
+
+
+def _expanded_candidate(prev, curr, connector, start_dt=None, end_dt=None):
+    """两侧波动有正宽交集时保留候选。没有独立连接段时不借用后中枢首段。"""
+    zd, zg = max(prev.dd, curr.dd), min(prev.gg, curr.gg)
     if zd >= zg:
         return None
+    dd, gg = min(prev.dd, curr.dd), max(prev.gg, curr.gg)
+    n = 2
+    if connector is not None:
+        low, high = connector
+        dd, gg = min(dd, low), max(gg, high)
+        if max(zd, low) < min(zg, high):
+            zd, zg = max(zd, low), min(zg, high)
+            n = 3
     # 扩展方向: 后中枢在前中枢之下为 down, 之上为 up(区间不重叠时),
     # 区间重叠时以中点相对位置定方向
     if curr.zd > prev.zg:
@@ -232,12 +234,10 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
              状态(课70: 形成中枢后理论上只有三种走势, 走势自然选择,
              只需要观察)。
 
-    状态机转移(忠实课20 口径; form/new 事件在第三段完成时发出,
-    即中枢"当下可知"的确认时点, 事件流时间单调):
+    状态机转移(课18、20; 以给定单元为准, 未确认的输入尾部可能修订):
         1. 滑动窗口取连续三段 a/b/c, 重叠(ZD<ZG) -> emit form;
-        2. 后续段与 [ZD,ZG] 有重叠 -> 延伸, emit extend(课20: "所有
-           围绕走势中枢产生的前后两个次级波动都必须至少有一个触及
-           走势中枢的区间"; 交替段下与定理一 [dn,gn] 口径等价);
+        2. 触及核心的反向段待定。下一同向 Z 段触及核心时, 跨度
+           含其间反向段, 只在 Z 段时点 emit extend, 不回填事件。
            段数达 9 -> emit upgrade_9(课69 九段特例, 仅发一次);
         3. 某段与 [ZD,ZG] 完全不重叠 -> 中枢完成, emit complete
            (leave_dir=离开方向; 定理一: "必然产生高级别的走势中枢
@@ -245,8 +245,8 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
         4. 新中枢成立(其第三段完成) -> emit new, relation =
            zs_relation(前, 新)(定理二); relation=="expand" 时按课20
            公式构造高级别中枢候选(build_expanded_zs, 连接段取前中枢
-           末段与后中枢首段之间全部段的并集区间, 为空时取后中枢首段
-           区间)。
+           末段与后中枢首段之间全部段的高低范围, 为空时仅取两侧波动区间
+           的重叠候选)。
     """
     zss: List[ZS] = []
     events: List[ZsEvent] = []
@@ -263,9 +263,11 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
             # 前三段无重叠: 不构成中枢, 向后滑动
             i += 1
             continue
-        # 中枢成立
-        gg = max(a.high, b.high, c.high)
-        dd = min(a.low, b.low, c.low)
+        # 核心须满足三段交集。波动统计另按课20的 Zn 取同向段；
+        # 非连续输入仍检查中间段对核心的约束, 不把它的越界极值算入 Zn。
+        z_units = [unit for unit in (a, b, c) if unit.direction == a.direction]
+        gg = max(unit.high for unit in z_units)
+        dd = min(unit.low for unit in z_units)
         zs = ZS(zd, zg, gg, dd, a.start_dt, c.end_dt, a.direction, 3)
         first_index = i
         if zss:
@@ -283,13 +285,9 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
                 if lo <= hi:
                     conn_low = min(x.low for x in xds[lo:hi + 1])
                     conn_high = max(x.high for x in xds[lo:hi + 1])
+                    expanded = build_expanded_zs(prev, zs, conn_low, conn_high)
                 else:
-                    # 后中枢首段即离开段: 取该段为连接段(结合律口径,
-                    # 课70: "新的5分钟中枢, 暂时先从最后一个1分钟中枢
-                    # 开始算起"——分解选择不影响操作)
-                    conn_low = xds[first_index].low
-                    conn_high = xds[first_index].high
-                expanded = build_expanded_zs(prev, zs, conn_low, conn_high)
+                    expanded = _expanded_candidate(prev, zs, None)
                 detail["expand_zs"] = expanded.to_dict() \
                     if expanded is not None else None
             # 确认时点 = 第三段完成(中枢当下可知, 事件流时间单调)
@@ -305,13 +303,18 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
         while i < n:
             xd = xds[i]
             if _overlap_zs(xd, zs):
-                # 延伸: 更新 GG/DD/end_dt/xd_count
+                if xd.direction != zs.direction:
+                    # 尚不能区分内部摆动和两中枢之间的连接。last_index 留在
+                    # 上一个 Z 段, 保证未回试时 end_dt、波动范围和事件均不变。
+                    i += 1
+                    continue
+                # 同向回试触沿也算延伸。仅在此时一次纳入中间段的跨度。
                 zs.gg = max(zs.gg, xd.high)
                 zs.dd = min(zs.dd, xd.low)
                 zs.end_dt = xd.end_dt
-                zs.xd_count += 1
+                zs.xd_count = i - first_index + 1
                 last_index = i
-                if zs.xd_count == 9:
+                if zs.xd_count >= 9 and not zs.extended_9:
                     # 课69: 九段延伸构成大一级别中枢(仅此一次发事件)
                     zs.extended_9 = True
                     events.append(ZsEvent("upgrade_9", i, xd.end_dt,
@@ -323,7 +326,8 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
                          "xd_count": zs.xd_count}))
                 i += 1
                 continue
-            # 与中枢区间完全不重叠: 中枢完成, 该段参与下一中枢
+            # 课18定理三。连续交替输入下，前段离开、此段回试未归。
+            # 跳价输入也沿用完全脱离判据，不能由此推断回试的实际级别。
             leave_dir = "up" if xd.low > zs.zg else "down"
             events.append(ZsEvent("complete", i, xd.end_dt,
                                   {"leave_dir": leave_dir}))
@@ -346,7 +350,7 @@ def find_zs(xds: List[Any]) -> List[ZS]:
     算法(即 track_zs 状态机, 详见其 docstring):
         1. 滑动窗口取连续三个线段 a/b/c, 若区间重叠(ZD=max(三低点) <
            ZG=min(三高点))则中枢成立, 记录 GG/DD 与前三个线段的边界;
-        2. 中枢成立后逐个检查后续线段: 与 [ZD, ZG] 重叠 -> 延伸
+        2. 中枢成立后逐个检查后续线段: 同向 Z 段与 [ZD, ZG] 重叠 -> 延伸
            (更新 GG/DD/end_dt/xd_count, >=9 段标记 extended_9);
            不重叠 -> 中枢完成, 该线段参与下一中枢的构造;
         3. 前三线段无重叠 -> 窗口后移一位继续找。
@@ -370,28 +374,22 @@ def classify_trend(zss: List[ZS]) -> List[Dict[str, Any]]:
                 zd/zg/gg/dd/start_dt/end_dt/xd_count/extended_9),
                 需要"第 k 个中枢边界"的调用方不再只能拿到第一个。
 
-    简化规则:
-        相邻两中枢满足"区间不重叠(zs.zg < prev.zd 或 zs.zd > prev.zg)
-        **且方向一致(zs.direction == prev.direction)**"时, 视为同一
-        趋势的延续, 归入同组;
-        区间重叠或方向不一致 -> 归为新组(盘整或趋势转折, 第一版
-        简化处理, 不做方向反转的细分)。
+    按课20定理二以波动区间严格分离的方向分组。首段方向表示
+    中枢形成方向, 不代表趋势方向。扩展、触沿或移动反向时另起一组。
+    每个中枢只归一组; 不推断更高级别中枢或转折的完成时刻。
     """
     if not zss:
         return []
-    groups = []
-    for zs in zss:
-        if not groups:
-            groups.append([zs])
-            continue
-        prev = groups[-1][-1]
-        # 相邻中枢区间不重叠且方向一致 -> 同向趋势延续
-        if (zs.zg < prev.zd or zs.zd > prev.zg) \
-                and zs.direction == prev.direction:
+    groups = [[zss[0]]]
+    movement = None
+    for zs in zss[1:]:
+        relation = zs_relation(groups[-1][-1], zs)
+        if relation != "expand" and movement in (None, relation):
             groups[-1].append(zs)
+            movement = relation
         else:
-            # 重叠或方向不一致 -> 归为新组(第一版简化处理)
             groups.append([zs])
+            movement = None
     out = []
     for g in groups:
         out.append({

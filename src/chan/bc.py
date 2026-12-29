@@ -121,7 +121,7 @@ def find_trend_bc(bis: List[Any], zss: List[Any],
 
     规则(向上趋势):
         - 相邻两中枢满足 zs.dd > prev.gg(中枢不重叠且后高前低);
-        - 最后中枢之后离开段创新高(超过前一中枢 gg);
+        - 最后一笔向上离开且终点超过末中枢 gg (课37的新高条件在笔级的近似);
         - 离开段 MACD 面积 < 前一连接段面积, 且柱为正(红柱)。
       向下趋势镜像 -> 底背驰候选。
       注: 至少两个中枢才可能产生趋势背驰; 离开段用"最后中枢 end_dt ->
@@ -130,40 +130,35 @@ def find_trend_bc(bis: List[Any], zss: List[Any],
     if hist is None:
         _, _, hist = macd_series(bars)
     dt_map = _dt_index(bars)
-    out = []
     if len(zss) < 2 or not bis:
-        return out
+        return []
 
-    for k in range(1, len(zss)):
-        prev, zs = zss[k - 1], zss[k]
-        up_trend = (zs.dd > prev.gg)
-        down_trend = (zs.gg < prev.dd)
-        if not (up_trend or down_trend):
-            continue
-        # 最后中枢(第 k 个)之后的离开段: 中枢 end_dt 之后的第一段同向笔
-        # 简化: 用最后一个中枢 end_dt 到最后一笔终点的区间
-        last_dt = bis[-1].end_dt
-        # 前一连接段: prev 中枢 end_dt -> zs 中枢 start_dt 之间
-        area_prev = segment_area(hist, bars, dt_map, prev.end_dt, zs.start_dt)
-        area_last = segment_area(hist, bars, dt_map, zs.end_dt, last_dt)
-        if up_trend:
-            # 离开段创新高
-            last_high = bis[-1].end_value if bis[-1].direction == "up" else bis[-1].start_value
-            prev_high = prev.gg
-            if last_high > prev_high and abs(area_last) < abs(area_prev) and area_last > 0:
-                out.append({"direction": "up", "dt": str(bis[-1].end_dt),
-                            "price": last_high, "zs_idx": k,
-                            "area_prev": abs(area_prev), "area_last": abs(area_last),
-                            "note": "趋势顶背驰候选"})
-        else:
-            last_low = bis[-1].end_value if bis[-1].direction == "down" else bis[-1].start_value
-            prev_low = prev.dd
-            if last_low < prev_low and abs(area_last) < abs(area_prev) and area_last < 0:
-                out.append({"direction": "down", "dt": str(bis[-1].end_dt),
-                            "price": last_low, "zs_idx": k,
-                            "area_prev": abs(area_prev), "area_last": abs(area_last),
-                            "note": "趋势底背驰候选"})
-    return out
+    # 末笔只能与当前末中枢配对。跨过后来的中枢会把多轮震荡混入离开腿。
+    prev, zs = zss[-2:]
+    last = bis[-1]
+    up = zs.dd > prev.gg
+    if up:
+        if last.direction != "up" or last.end_value <= zs.gg:
+            return []
+    elif zs.gg < prev.dd:
+        if last.direction != "down" or last.end_value >= zs.dd:
+            return []
+    else:
+        return []
+
+    # 用行情顺序验证两腿有实际跨度。闭区间求和不能把零长度的一根柱当成腿。
+    indices = [dt_map.get(str(t)) for t in
+               (prev.end_dt, zs.start_dt, zs.end_dt, last.end_dt)]
+    if None in indices or not indices[0] < indices[1] <= indices[2] < indices[3]:
+        return []
+    area_prev = segment_area(hist, bars, dt_map, prev.end_dt, zs.start_dt)
+    area_last = segment_area(hist, bars, dt_map, zs.end_dt, last.end_dt)
+    if not 0 < (area_last if up else -area_last) < abs(area_prev):
+        return []
+    return [{"direction": last.direction, "dt": str(last.end_dt),
+             "price": last.end_value, "zs_idx": len(zss) - 1,
+             "area_prev": abs(area_prev), "area_last": abs(area_last),
+             "note": "趋势顶背驰候选" if up else "趋势底背驰候选"}]
 
 
 def find_pan_bc(bis: List[Any], zss: List[Any],

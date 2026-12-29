@@ -604,7 +604,7 @@ class TestClassifyTrendDetail(unittest.TestCase):
         """classify_trend: 新增 zs_list 含组内全部中枢明细, 旧字段保留"""
         from chan.zs import ZS, classify_trend
         zs1 = ZS(10.0, 12.0, 12.5, 9.5, "d1", "d5", "up", 3)
-        zs2 = ZS(13.0, 15.0, 15.5, 12.5, "d7", "d11", "up", 3)   # 与 zs1 不重叠
+        zs2 = ZS(13.0, 15.0, 15.5, 12.6, "d7", "d11", "up", 3)   # 波动区间严格分离
         zs3 = ZS(12.5, 14.0, 14.3, 12.2, "d13", "d16", "up", 3)  # 与 zs2 重叠
         res = classify_trend([zs1, zs2, zs3])
         self.assertEqual(len(res), 2)
@@ -670,7 +670,7 @@ class TestRobustness(unittest.TestCase):
 
 class TestClassifyTrendDirection(unittest.TestCase):
     def test_direction_consistency(self):
-        """方向不一致的中枢即使区间不重叠, 也不并入同一趋势"""
+        """波动触及不合并；分离方向由高低位置决定，与形成首段无关"""
         from chan.zs import ZS, classify_trend
         zs1 = ZS(10.0, 12.0, 12.5, 9.5, "d1", "d5", "up", 3)
         zs2 = ZS(13.0, 15.0, 15.5, 12.5, "d7", "d11", "down", 3)  # 反向
@@ -678,11 +678,18 @@ class TestClassifyTrendDirection(unittest.TestCase):
         self.assertEqual(len(res), 2)
         self.assertEqual(res[0]["type"], "盘整")
         self.assertEqual(res[1]["type"], "盘整")
-        # 同向不重叠 -> 仍合并为趋势(回归)
+        # 同向形成但波动范围触及，仍属扩展。
         zs2_up = ZS(13.0, 15.0, 15.5, 12.5, "d7", "d11", "up", 3)
+        self.assertEqual(len(classify_trend([zs1, zs2_up])), 2)
+        # 两种形成方向在波动严格分离时均为上涨。
+        zs2.dd = zs2_up.dd = 12.6
+        self.assertEqual(classify_trend([zs1, zs2])[0]["type"], "趋势")
         res2 = classify_trend([zs1, zs2_up])
         self.assertEqual(len(res2), 1)
         self.assertEqual(res2[0]["type"], "趋势")
+        # 上移后又下移，不能因两个相邻对均分离就合并成三中枢趋势。
+        zs3 = ZS(8, 9, 10, 7, "d13", "d17", "up", 3)
+        self.assertEqual([t["zs_count"] for t in classify_trend([zs1, zs2_up, zs3])], [2, 1])
 
 
 if __name__ == "__main__":

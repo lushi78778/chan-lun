@@ -3151,6 +3151,14 @@ class TestM2ZnRoles(unittest.TestCase):
                 actual=chan.find_zs(supplied[a:z+1])[0];expected=self._zs(spec,mirror)
                 self.assertEqual(tuple(round(v*1000) for v in (actual.zd,actual.zg,actual.dd,actual.gg)),
                                  tuple(round(v*1000) for v in (expected.zd,expected.zg,expected.dd,expected.gg)))
+            # 同一连续输入直接识别 A、B，不能靠预先切掉连接段 4 才分离。
+            pair,events=chan.track_zs(supplied[1:12])
+            self.assertEqual(len(pair),2)
+            self.assertEqual((pair[0].end_dt,pair[1].start_dt),(supplied[3].end_dt,supplied[5].start_dt))
+            self.assertEqual(chan.zs_relation(*pair),'up_continue' if mirror else 'down_continue')
+            gap=pair[1].dd-pair[0].gg if mirror else pair[0].dd-pair[1].gg
+            self.assertEqual(round(gap*1000),9)
+            self.assertEqual(events[2].detail['first_index'],4)
             self.assertEqual(chan.zs_relation(self._zs(roles['A'],mirror),self._zs(roles['B'],mirror)),
                              'up_continue' if mirror else 'down_continue')
             self.assertEqual(chan.zs_relation(self._zs(roles['B'],mirror),self._zs(roles['C'],mirror)),'expand')
@@ -3195,7 +3203,14 @@ class TestM2ZnRoles(unittest.TestCase):
             self.assertLess(counts[24],counts[audit['legacy_A_closed_by_map'][1]])
             for stop,lo,hi,overlap in audit['C_wave_snapshots']:
                 visible=m3_xd_parts(dict(units=units),counts[stop]);z=chan.find_zs(visible[13:stop+1])[0]
-                self.assertEqual((round(z.dd*1000),round(z.gg*1000),1091-round(z.dd*1000)),(lo,hi,overlap))
+                # 冻结快照记录全部可见段的范围，课20的 GG/DD 只遍历可见 Zn。
+                lows=[u['low_ticks'] for u in units[13:stop+1]]
+                highs=[u['high_ticks'] for u in units[13:stop+1]]
+                self.assertEqual((min(lows),max(highs),1091-min(lows)),(lo,hi,overlap))
+                zn=[i for i in audit['roles']['C']['zn'] if i<=stop]
+                self.assertEqual((round(z.dd*1000),round(z.gg*1000),z.end_dt),
+                                 (min(units[i]['low_ticks'] for i in zn),
+                                  max(units[i]['high_ticks'] for i in zn),visible[zn[-1]].end_dt))
             # C初成1050；20的中间反向波动才降至1039，早于21的Zn延伸。
             formed=chan.find_zs(m3_xd_parts(dict(units=units),counts[15])[13:16])[0]
             self.assertEqual(round(formed.dd*1000),1050)
