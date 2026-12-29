@@ -7,7 +7,8 @@ chan.bc —— 背驰识别(动力学, MACD 辅助)
 
   标准背驰(趋势背驰): 趋势(至少两个同向不重叠中枢)中, 最后中枢
     之后的离开段力度比前一连接段弱(MACD 柱面积), 且价格创新高/新低。
-  盘整背驰: 中枢震荡中, 两段同向波动力度比较(用于中枢震荡短差)。
+  盘整背驰: 课53允许先行段早于中枢, 课61要求比较“围绕一中枢的
+    两段走势”。这里按笔级相邻三段筛选候选, 不自动确定完整走势级别。
 
   力度度量(课24 MACD 辅助): 段对应的 MACD 柱(hist=(DIF-DEA)*2)面积,
   上涨段看红柱面积, 下跌段看绿柱面积; 简化: sum(hist) 的绝对值。
@@ -182,62 +183,65 @@ def find_pan_bc(bis: List[Any], zss: List[Any],
             note: 说明文字。
 
     算法:
-        对每个中枢, 把笔按同向合并成"段"(segs), 取 A/B/C 模式
-        (隔一个反向段的两个同向段)比较: 后段创新高/新低但面积更小
-        -> 盘整背驰; 再叠加位置过滤(顶背驰信号价距 GG 不超过
-        max_dev, 底背驰距 DD 不低于 -max_dev)。
+        合并相邻同向笔。只比较连续 A/B/C 中同向的 A、C (课27)。
+        课53、61允许进入和离开。这里用行情行序约束两处转折:
+        从 A 的终点至 C 的起点须落在同一中枢的起止范围内, 含端点。
+        A 可早于中枢开始, C 可伸出末端。缺少时间锚点时不推断归属。
+        这是笔级局部比较的工程约束, 不组合跨多段的完整进入与离开走势。
+        后段创新高/新低且面积绝对值变小, 再按 GG/DD 和 max_dev 过滤。
+        dt 是后段端点, 当时能否判断须用实际可见前缀复算。
     """
+    if not zss or len(bis) < 3:
+        return []
     if hist is None:
         _, _, hist = macd_series(bars)
     dt_map = _dt_index(bars)
     out = []
-    if not zss:
-        return out
+
+    # 同向合并仅依赖笔序列。缺失或逆序的段保留在原位, 不跨缺口拼接。
+    segs = []
+    for bi in bis:
+        if not segs or segs[-1][0].direction != bi.direction:
+            segs.append([])
+        segs[-1].append(bi)
+    spans = [(dt_map.get(str(seg[0].start_dt)), dt_map.get(str(seg[-1].end_dt)))
+             for seg in segs]
+    # 先核对三段的实际顺序。缺失端点不能当作面积为零的弱腿。
+    pairs = []
+    for s in range(2, len(segs)):
+        a, c = segs[s - 2], segs[s]
+        if a[0].direction != c[0].direction:
+            continue
+        (a0, a1), (mid0, mid1), (c0, c1) = spans[s - 2:s + 1]
+        if None in (a0, a1, mid0, mid1, c0, c1):
+            continue
+        if a0 < a1 <= mid0 < mid1 <= c0 < c1:
+            pairs.append((a, c, a1, c0))
 
     for zi, zs in enumerate(zss):
-        # 找出中枢区间内的笔(起点或终点在中枢区间内)
-        segs = []
-        i = 0
-        n = len(bis)
-        while i < n:
-            bi = bis[i]
-            # 同向笔合并成"段"
-            seg = [bi]
-            j = i + 1
-            while j < n and bis[j].direction == bi.direction:
-                seg.append(bis[j])
-                j += 1
-            i = j
-            segs.append(seg)
-        # 同向段比较(A/B/C 模式: 隔一个反向段): 方向同为 up 或同为 down
-        for s in range(2, len(segs)):
-            a, b = segs[s - 2], segs[s]
-            if a[0].direction != b[0].direction:
+        start = dt_map.get(str(zs.start_dt))
+        end = dt_map.get(str(zs.end_dt))
+        if start is None or end is None:
+            continue
+        for a, c, turn_in, turn_out in pairs:
+            # 课53、61：两个转折均须归入此中枢，允许前段进入、后段离开。
+            if not start <= turn_in < turn_out <= end:
                 continue
-            area_a = segment_area(hist, bars, dt_map,
-                                  a[0].start_dt, a[-1].end_dt)
-            area_b = segment_area(hist, bars, dt_map,
-                                  b[0].start_dt, b[-1].end_dt)
-            if abs(area_b) >= abs(area_a):
+            area_a = abs(segment_area(hist, bars, dt_map, a[0].start_dt, a[-1].end_dt))
+            area_c = abs(segment_area(hist, bars, dt_map, c[0].start_dt, c[-1].end_dt))
+            if area_c >= area_a:
                 continue
-            if b[0].direction == "up":
-                if b[-1].end_value > a[-1].end_value:
-                    price = b[-1].end_value
-                    # 位置过滤: 信号价距中枢 GG 不超过 max_dev
-                    if price <= zs.gg * (1 + max_dev):
-                        out.append({"zs_idx": zi, "direction": "up",
-                                    "dt": str(b[-1].end_dt),
-                                    "price": price,
-                                    "area_prev": abs(area_a), "area_last": abs(area_b),
-                                    "note": "盘整顶背驰候选"})
+            # 课27：同向第三段创新极值。沿用笔级 GG/DD 偏离过滤。
+            price = c[-1].end_value
+            if c[0].direction == "up":
+                if not a[-1].end_value < price <= zs.gg * (1 + max_dev):
+                    continue
+                note = "盘整顶背驰候选"
             else:
-                if b[-1].end_value < a[-1].end_value:
-                    price = b[-1].end_value
-                    # 位置过滤: 信号价距中枢 DD 不低于 max_dev
-                    if price >= zs.dd * (1 - max_dev):
-                        out.append({"zs_idx": zi, "direction": "down",
-                                    "dt": str(b[-1].end_dt),
-                                    "price": price,
-                                    "area_prev": abs(area_a), "area_last": abs(area_b),
-                                    "note": "盘整底背驰候选"})
+                if not a[-1].end_value > price >= zs.dd * (1 - max_dev):
+                    continue
+                note = "盘整底背驰候选"
+            out.append({"zs_idx": zi, "direction": c[0].direction,
+                        "dt": str(c[-1].end_dt), "price": price,
+                        "area_prev": area_a, "area_last": area_c, "note": note})
     return out

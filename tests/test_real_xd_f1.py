@@ -144,6 +144,27 @@ class TestRealXdF1(unittest.TestCase):
         self.assertEqual(actual, dict((key, frozen[key]) for key in actual),
                          context)
 
+    def test_pan_bc_turns_stay_with_one_center(self):
+        """课53、61：按既有106笔核对进入、内部、离开和跨中枢误配。"""
+        # 仅作算法回归，不把这些笔级候选追加为独立理论标签。
+        for case in load_labels()['cases']:
+            result = chan.analyze_bars(raw_bars(case), bi_standard='106')
+            ends = {str(bi.end_dt): i for i, bi in enumerate(result.bis)}
+            pairs = [(p['zs_idx'], ends[p['dt']]-2, ends[p['dt']]) for p in result.pan_bc]
+            for zi, a, c in pairs:
+                center = result.bi_zss[zi]
+                self.assertLessEqual(center.start_dt, result.bis[a].end_dt)
+                self.assertLessEqual(result.bis[c].start_dt, center.end_dt)
+            if case['id'] == '159915-day-20160701-20180411':
+                # 第二个中枢覆盖笔11–13。笔10从外进入，笔14从末端离开。
+                z = result.bi_zss[1]
+                self.assertEqual((z.start_dt, z.end_dt),
+                                 (result.bis[11].start_dt, result.bis[13].end_dt))
+                self.assertEqual([p for p in pairs if p[0] == 1], [(1, 10, 12), (1, 12, 14)])
+            if case['id'] == '512880-day-20181008-20191108':
+                self.assertEqual([p for p in pairs if p[0] == 2],
+                                 [(2, 15, 17), (2, 16, 18), (2, 18, 20)])
+
     def test_frozen_foundation_and_completed_xd_f1_tables(self):
         """课62/106/67/38: 原始包含、分型、笔与XD→F1最终完整表。"""
         for case in load_labels()['cases']:

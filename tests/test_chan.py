@@ -434,6 +434,56 @@ class TestMacd(unittest.TestCase):
 
 
 class TestBacklash(unittest.TestCase):
+    def test_pan_bc_each_pair_belongs_to_its_own_center(self):
+        """课61：两组同向比较都过价格过滤，不能互借中枢。"""
+        import chan
+        import datetime
+        nodes = [40, 48, 41, 50, 49, 52, 51, 56]
+        for prices, direction in ((nodes, "up"), ([100-p for p in nodes], "down")):
+            sign = 1 if direction == "up" else -1
+            values = [prices[0] + sign]
+            for a, b in zip(prices, prices[1:]):
+                values.extend(a + (b-a)*j/5 for j in range(5))
+            values.extend([prices[-1], prices[-1] - sign])
+            bars = [dict(dt=str(datetime.date(2020, 1, 1) + datetime.timedelta(days=i)),
+                         open=p, high=p+.1, low=p-.1, close=p, volume=1)
+                    for i, p in enumerate(values)]
+            # 前三笔到第18根可见，第二个中枢到第38根才出现。
+            for stop, bar in enumerate(bars, 1):
+                result = chan.analyze_at(bars, bar["dt"])
+                expected = [(i, direction, bars[j]["dt"])
+                            for i, j in ((0, 16), (1, 36)) if stop >= j+2]
+                self.assertEqual([(p["zs_idx"], p["direction"], p["dt"])
+                                  for p in result.pan_bc], expected, (direction, stop))
+
+    def test_pan_bc_entry_and_departure_can_cross_center_boundaries(self):
+        """课53、61：前腿可早于中枢，后腿可伸出中枢，转折须在同一中枢内。"""
+        from types import SimpleNamespace
+        from chan import find_pan_bc, ZS
+        bars = [dict(dt="d%d" % i) for i in range(14)]
+        for sign in (1, -1):
+            def leg(start, end, direction, price):
+                return SimpleNamespace(start_dt="d%d" % start, end_dt="d%d" % end,
+                                       direction="up" if sign*direction > 0 else "down",
+                                       end_value=20+sign*price)
+            # 合并后的前段 d7–d9、反向段 d9–d11、后段 d11–d13。
+            legs = [leg(7, 8, 1, 1), leg(8, 9, 1, 2), leg(9, 10, -1, 1),
+                    leg(10, 11, -1, 0), leg(11, 12, 1, 2), leg(12, 13, 1, 3)]
+            hist = [0]*7 + [3, 3, 0, 0, 0, 1, 1]
+            def check(start, end):
+                center = ZS(19, 21, 22, 18, start, end, "up", 3)
+                return find_pan_bc(legs, [center], bars, hist)
+            for start, end in (("d9", "d13"), ("d7", "d11"), ("d7", "d13")):
+                event, = check(start, end)
+                self.assertEqual((event["dt"], event["area_prev"], event["area_last"]),
+                                 ("d13", 6, 2))
+            for start, end in (("d0", "d9"), ("d11", "d13"), ("d10", "d13"),
+                               ("d7", "d10"), ("missing", "d13"), ("d7", "missing")):
+                self.assertEqual(check(start, end), [], (start, end))
+            # 不能把后段缺失的端点当成零面积的弱腿。
+            legs[-1].end_dt = "missing"
+            self.assertEqual(check("d7", "d13"), [])
+
     def test_pan_bc_top(self):
         """盘整顶背驰: 中枢内两段向上, 后段创新高但面积更小"""
         from chan.bc import find_pan_bc
