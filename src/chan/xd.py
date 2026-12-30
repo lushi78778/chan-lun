@@ -587,6 +587,9 @@ def find_xds(bis: List[BI], origin_premise=None, *, legacy_gap=False) -> List[XD
     不是原始行情的实际可用时间; 回放仍须逐原始行情前缀计算。
 
     首段以给定笔前缀中按三笔重叠规则选出的起点作为工程种子。
+    默认模式从第二段起沿用相邻已完成前段的证明；前段未确认前，不以
+    局部切分代替首反向笔紧随的自然反应。跳过不重叠的残笔后重新起算。
+    默认 evidence_dt 仍为本段局部证据端点；实际可见性还受前段约束。
     课78允许近期高低点起算,
     但特殊逆时间传递仍有前段破坏已确认等上下文前提; 仅凭本接口
     的笔前缀和原相邻笔穿越起价分支, 不证明自然行情中该前提成立,
@@ -606,7 +609,8 @@ def find_xds(bis: List[BI], origin_premise=None, *, legacy_gap=False) -> List[XD
 
     课67/78/81：已有正缺口分型且第二序列待证时，不能以较低顶或较高底
     抢先结束。legacy_gap=True 仅用于重放1.2.x未声明起点的旧标注，允许
-    后来的局部转折抢先结束并沿用旧首笔选向规则，不得与显式起点前提并用。
+    后来的局部转折抢先结束，沿用旧首笔选向且不传递前段证明，
+    不得与显式起点前提并用。
 
     完成段的gg/dd只含起点至终点的笔, 不把确认用的后续笔纳入。
     分界后从终点重新处理全部已读取笔, 不丢弃新段前部。构造器
@@ -635,6 +639,9 @@ def find_xds(bis: List[BI], origin_premise=None, *, legacy_gap=False) -> List[XD
     while start + 2 < len(bis):
         first = bis[start:start+3]
         if max(b.low for b in first) > min(b.high for b in first):
+            # 跳过残笔后，原前驱不再与当前起点衔接。
+            if premise is None:
+                context = None
             start += 1
             continue
         if premise is not None and (context is None or context[0] != start):
@@ -662,7 +669,7 @@ def find_xds(bis: List[BI], origin_premise=None, *, legacy_gap=False) -> List[XD
         else:
             stop, evidence, mode = ending
             # 条件模式的最后证据包含前驱与起点前提，局部证明保留在identity。
-            if identity is not None:
+            if premise is not None:
                 evidence = identity[3]
             complete = True
         units = bis[start:stop]
@@ -674,6 +681,11 @@ def find_xds(bis: List[BI], origin_premise=None, *, legacy_gap=False) -> List[XD
                       None if evidence is None else bis[evidence].end_dt))
         if ending is None:
             break
+        # 课78：首段不假定图外前史。已有完成段时，把其证明传给紧邻后段，
+        # 使特殊破坏按首反向笔之后的自然反应判定，不能借用局部切分。
+        if context is None and not legacy_gap:
+            context = _context(start)
+            identity = _local_identity(start, ending, context)
         if context is not None:
             context = _context(stop, identity, context, "visible", context[4])
         start = stop  # 完整重放分界后已消耗的笔, 不直接跳到证据末尾。

@@ -456,14 +456,10 @@ class TestRealStrictTrend5m(unittest.TestCase):
                                   timedelta(minutes=1),
                                   high=float('inf'), low=-999,
                                   close=float('nan'), volume=1))
-            # Y1：默认起点只替换受课71选向影响的52..76，不借用给定起点的头尾。
+            # 课78：默认路径已传递前段资格，头尾均按独立修订表核验。
             from test_real_xd_f1 import M3_Y1_JOINED_ROLE_AUDIT, gap_revision_input
             self.assertEqual(case['id'], M3_Y1_JOINED_ROLE_AUDIT['id'])
-            _, revised = gap_revision_input(M3_Y1_JOINED_ROLE_AUDIT)
-            old = case['units']
-            self.assertEqual((old[7]['start_dt'], old[7]['end_dt']),
-                             (revised[7]['start_dt'], revised[9]['end_dt']))
-            units = old[:7] + revised[7:10] + old[8:]
+            _, units = gap_revision_input(M3_Y1_JOINED_ROLE_AUDIT)
             counts = [unit['confirmed_raw_count'] for unit in units]
             observations = sorted(set(
                 [rows[value - 1]['available_dt']

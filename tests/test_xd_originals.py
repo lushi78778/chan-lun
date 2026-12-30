@@ -356,6 +356,40 @@ class TestOriginalXD(unittest.TestCase):
                     previous=completed
                     for x in result:self.assertTrue(x.end_value>x.start_value if x.direction=='up' else x.end_value<x.start_value)
 
+    def test_lesson78_crossing_old_start_does_not_confirm_reaction(self):
+        """300750 日线局部几何与镜像。越过旧段起价不代表首反向笔后已有成段。"""
+        prices = [18448, 20157, 18700, 21350, 19551, 20788, 19760, 20785,
+                  17858, 18920, 17117, 19418, 16680, 30150, 22960, 26500,
+                  24400, 28820, 25123, 28150, 25500]
+        for values in (prices, [40000-v for v in prices]):
+            pens = strokes(values)
+            for stop in range(17, len(pens)+1):
+                first, pending = find_xds(pens[:stop])
+                self.assertTrue(first.complete)
+                self.assertEqual((pending.start_index, pending.end_index), (3, 12))
+                self.assertFalse(pending.complete)
+                self.assertIsNone(pending.evidence_end_index)
+
+    def test_lesson78_qualified_reaction_and_same_pen_cancellation(self):
+        """588000 的两段与镜像：同笔破起价先撤销，先确认的自然反应则保留。"""
+        # 192 起。204反向后，第213笔跌破733，不能靠204..208局部分段确认。
+        cancel = [715, 736, 721, 758, 743, 754, 743, 769, 751, 792, 742, 758,
+                  733, 784, 738, 751, 734, 754, 737, 750, 738, 746, 724, 730,
+                  709, 717, 702, 735, 699, 714, 680, 704, 671, 690, 673, 718]
+        # 266 起。271..273 和 274..278 在285同时有证据，288不能撤销。
+        confirm = [1019, 1080, 1045, 1080, 1066, 1099, 1066, 1080, 981, 1019,
+                   988, 1025, 990, 1048, 1001, 1033, 1018, 1034, 1018, 1034,
+                   1008, 1044, 1029, 1093]
+        for offset, prices, expected in (
+                (192, cancel, [(200, 1, 203), (223, 1, 226)]),
+                (266, confirm, [(270, 1, 273), (273, 2, 285), (278, 1, 285), (285, 1, 288)])):
+            for values in (prices, [2000-v for v in prices]):
+                pens = strokes(values)
+                for stop in range(1, len(pens)+1):
+                    actual = [(x.end_index+offset-1, x.mode, x.evidence_end_index+offset-1)
+                              for x in find_xds(pens[:stop]) if x.complete]
+                    self.assertEqual(actual, [r for r in expected if r[2] < offset+stop])
+
     def test_first_pen_selects_direction_before_inclusion_filter(self):
         """课71：第一反向笔3→9，先破9才选向，先破3则原段延伸。"""
         for low, high, complete in ((3, 9, False), (3, 10, True), (2, 10, False)):

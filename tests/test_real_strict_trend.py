@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# 原严格趋势表按历史线段规则回放，默认可见性另与课78修订表核对。
 """课17/20/29/33/106: R2 严格趋势 Zn 与 a+A+b+B+c 完整角色真实标注。
 
 预期由原始日线、独立整数人工表经独立编译器冻结, 测试只读取标签,
@@ -113,7 +114,7 @@ def library_units(case):
     fixed = bis[:-1]
     if case['level'] == 'bi':
         return fixed
-    return [xd for xd in chan.find_xds(fixed) if xd.complete]
+    return [xd for xd in chan.find_xds(fixed, legacy_gap=True) if xd.complete]
 
 
 def unit_counts(case):
@@ -197,7 +198,7 @@ class TestRealStrictTrend(unittest.TestCase):
                      for i, bi in enumerate(fixed)],
                     case['units'], case['id'])
             else:
-                xds = [xd for xd in chan.find_xds(fixed) if xd.complete]
+                xds = [xd for xd in chan.find_xds(fixed, legacy_gap=True) if xd.complete]
                 self.assertEqual(len(xds), len(case['units']), case['id'])
                 self.assertEqual(
                     [xd_unit_record(xd, fixed, unit['confirmed_raw_count'],
@@ -233,7 +234,7 @@ class TestRealStrictTrend(unittest.TestCase):
                 for i in range(len(fixed)):
                     bi_seen.setdefault(i, count)
                 if case['level'] == 'xd' and len(fixed) != computed:
-                    xds = [xd for xd in chan.find_xds(fixed) if xd.complete]
+                    xds = [xd for xd in chan.find_xds(fixed, legacy_gap=True) if xd.complete]
                     visible = [event for event in events
                                if event[3] < len(fixed)]
                     self.assertEqual(xd_events(xds, fixed), visible,
@@ -416,7 +417,7 @@ class TestRealStrictTrend(unittest.TestCase):
                 else:
                     stable = baseline.bis[:-1]
                     self.assertEqual(
-                        len([xd for xd in chan.find_xds(stable)
+                        len([xd for xd in chan.find_xds(stable, legacy_gap=True)
                              if xd.complete]), expected, (case['id'], stop))
 
     def test_close_arrival_and_delayed_confirmation_use_actual_replay_entrypoints(self):
@@ -457,7 +458,7 @@ class TestRealStrictTrend(unittest.TestCase):
             else:
                 stable = current.bis[:-1]
                 self.assertEqual(
-                    len([xd for xd in chan.find_xds(stable) if xd.complete]),
+                    len([xd for xd in chan.find_xds(stable, legacy_gap=True) if xd.complete]),
                     len(case['units']), case['id'])
             delayed = now + timedelta(days=1)
             late_rows = [dict(row) for row in rows[:count]]
@@ -469,6 +470,13 @@ class TestRealStrictTrend(unittest.TestCase):
                                   timedelta(hours=15, minutes=5),
                                   high=float('inf'), low=-999,
                                   close=float('nan'), volume=1))
+            units = case['units']
+            if kind == 'xd':
+                from test_real_xd_f1 import s3_source_bridge_input
+                source, units, _, _, _ = s3_source_bridge_input('fixed')
+                self.assertEqual(case['id'], source['id'])
+                counts = [unit['confirmed_raw_count'] for unit in units]
+                self.assertEqual(counts[-1], count)
             observations = sorted(set(
                 [rows[value - 1]['available_dt']
                  for value in sorted(set(counts)) if value < count] +
@@ -478,7 +486,7 @@ class TestRealStrictTrend(unittest.TestCase):
                 if case['level'] == 'bi':
                     return (unit['direction'], unit['start_dt'],
                             unit['end_dt'])
-                return (unit['direction'], unit['start_dt'], unit['end_dt'],
+                return (unit['direction'], unit['start_dt'][:10], unit['end_dt'][:10],
                         unit['mode'])
 
             def record_identity(record):
@@ -492,7 +500,7 @@ class TestRealStrictTrend(unittest.TestCase):
                 (identity(unit),
                  delayed if unit['confirmed_raw_count'] == count else
                  rows[unit['confirmed_raw_count'] - 1]['available_dt'])
-                for unit in case['units'])
+                for unit in units)
             seen = {}
             for snapshot in chan.replay_available(late_rows, observations,
                                                   bi_standard=standard):

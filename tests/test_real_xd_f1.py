@@ -4798,6 +4798,30 @@ class TestConditionedOriginRawContracts(unittest.TestCase):
                 case,units,a,rows,_ = expanded_suffix_input(key,contract)
                 self._check_conditional_clock(case,units,rows,a['seed'],contract,a['f1'])
 
+    def test_default_inherits_visible_predecessor(self):
+        """课78：整窗既有前段的实际证明约束后段，不重设图外起点。"""
+        for source in (m1_source_bridge_input, m2_source_bridge_input, s3_source_bridge_input):
+            for contract in ('current', 'fixed'):
+                case, units, _, rows = source(contract)[:4]
+                counts = {len(rows)}
+                for u in units:
+                    for key in ('local_raw_count', 'confirmed_raw_count'):
+                        at = u[key]
+                        if at <= len(rows):
+                            counts.update((at-1, at))
+                for n in sorted(counts):
+                    pens = chan.chan_fx_bi(rows[:n], standard='106')[2]
+                    if contract == 'fixed':
+                        pens = pens[:-1]
+                    done = [x for x in chan.find_xds(pens) if x.complete]
+                    want = [u for u in units if u['confirmed_raw_count'] <= n]
+                    context = (case['id'], contract, n)
+                    self.assertEqual(len(done), len(want), context)
+                    for x, u in zip(done, want):
+                        self.assertEqual((x.start_dt, x.end_dt, x.mode, x.evidence_end_index),
+                                         (date(u['start_dt']), date(u['end_dt']), u['mode'],
+                                          pens[u['proof_bi']].end_index), context)
+
     def test_lesson78_first_start_break_with_predecessor(self):
         """课78：给定前段，首起先破时不可用同笔的局部证书反向确认。"""
         for key, seed, first, breach, end, proof, current, fixed in (
