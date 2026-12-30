@@ -402,6 +402,23 @@ class TestStrictForceInjection(unittest.TestCase):
 class TestStrictNestedChain(unittest.TestCase):
     """课27/61: 区间套次级确认链——围绕末次级中枢的两段比较逐重下探。"""
 
+    def test_lesson61_s3_minute_comparison_geometry(self):
+        """518880 第830行，一分钟子链末11段的整数几何。只核比较段，时间为示意。"""
+        from chan.strict import _evaluate_chain_level
+
+        ticks = [5248, 5371, 5316, 5374, 5358, 5450, 5415, 5433, 5397, 5545, 5527, 5586]
+        units = self._units([(a, b, 1) for a, b in zip(ticks, ticks[1:])], 'sub', T)
+        # 整窗第66段对70..72。采用各自原格极值时刻的红柱面积上下界。
+        for reference_area in (0.04401136827488783, 0.044200908561874544):
+            def measure(reference, leave):
+                self.assertEqual(list(reference), units[4:5])
+                self.assertEqual(list(leave), units[8:11])
+                return reference_area, 0.34766997176211206
+
+            result = _evaluate_chain_level(units, 'up', measure)
+            self.assertEqual(result[:2], ('force_not_declining', STRICT_REJECTED))
+            self.assertEqual(result[4], (5415, 5433))
+
     @staticmethod
     def _units(rows, level, start):
         units = []
