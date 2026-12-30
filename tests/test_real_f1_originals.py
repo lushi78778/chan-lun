@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# 历史81标注按合并下标间隔3冻结，显式重放；106沿用原标准。
 """课35/38/63/84: 真实固定笔及完成XD构造F1, 相邻F2的独立真值。
 
 预期来自人工三段交集/切点/后继证明表, 编译器不导入chan。六窗口
@@ -107,8 +108,8 @@ class TestRealF1Originals(unittest.TestCase):
     def test_frozen_raw_foundation_and_final_f1_tables(self):
         """原始包含/分型/笔及已固定部件→F1完整表, 尾部待定也比较。"""
         for case in load_labels()['cases']:
-            for standard in ('81', '106'):
-                g, f, bis = chan.chan_fx_bi(raw_bars(case), standard=standard)
+            for standard, gap in (('81', 3), ('106', None)):
+                g, f, bis = chan.chan_fx_bi(raw_bars(case), standard=standard, min_k_gap=gap)
                 expected = case['foundation_' + standard]
                 self.assertEqual(
                     [dict(elements=b.elements, low_ticks=round(b.low * 1000),
@@ -156,8 +157,8 @@ class TestRealF1Originals(unittest.TestCase):
             for count in range(1, len(rows) + 1):
                 event = events[bisect_right(events, count) - 1]
                 expected = case['observations'][str(event)]
-                for standard in ('81', '106'):
-                    _, _, bis = chan.chan_fx_bi(rows[:count], standard=standard)
+                for standard, gap in (('81', 3), ('106', None)):
+                    _, _, bis = chan.chan_fx_bi(rows[:count], standard=standard, min_k_gap=gap)
                     paths = path_units(bis)
                     self.assertEqual([unit_record(b) for b in paths['bi']],
                                      expected[standard]['fixed_bis'],
@@ -248,7 +249,7 @@ class TestRealF1Originals(unittest.TestCase):
         """每个F1确认时刻前一微秒仍等待; 晚到及未来毒价先过滤再计算。"""
         for case in load_labels()['cases']:
             rows = raw_bars(case, True)
-            for standard in ('81', '106'):
+            for standard, gap in (('81', 3), ('106', None)):
                 confirmations = set(m['confirmed_raw_count']
                                     for p in ('bi', 'xd')
                                     for m in case['paths'][p + '-' + standard]['completed'])
@@ -256,19 +257,19 @@ class TestRealF1Originals(unittest.TestCase):
                     now = rows[count - 1]['available_dt']
                     before = now - timedelta(microseconds=1)
                     original = chan.analyze_available(rows[:count - 1], before,
-                                                       bi_standard=standard)
+                                                       bi_standard=standard, min_k_gap=gap)
                     waiting = chan.analyze_available(rows, before,
-                                                      bi_standard=standard)
+                                                      bi_standard=standard, min_k_gap=gap)
                     self.assertEqual(waiting.to_dict(), original.to_dict())
                     late = dict(rows[count - 1], open=float('nan'),
                                 low=-999, high=99999, available_dt=now)
                     self.assertEqual(chan.analyze_available(
                         rows[:count - 1] + [late], before,
-                        bi_standard=standard).to_dict(), original.to_dict())
+                        bi_standard=standard, min_k_gap=gap).to_dict(), original.to_dict())
                     current = chan.analyze_available(rows, now,
-                                                      bi_standard=standard)
+                                                      bi_standard=standard, min_k_gap=gap)
                     self.assertEqual(current.to_dict(), chan.analyze_available(
-                        rows[:count], now, bi_standard=standard).to_dict())
+                        rows[:count], now, bi_standard=standard, min_k_gap=gap).to_dict())
                     for path, parts in path_units(current.bis).items():
                         visible = [m for m in chan.same_level_decompose(parts)
                                    if m.complete]
@@ -358,7 +359,7 @@ class TestRealM3MinimumTypes(unittest.TestCase):
             bars = raw_bars(case)
             seen = {}
             for count in range(1, len(bars) + 1):
-                _, _, bis = chan.chan_fx_bi(bars[:count], standard='81')
+                _, _, bis = chan.chan_fx_bi(bars[:count], standard='81', min_k_gap=3)
                 moves = chan.same_level_decompose(bis[:-1])
                 completed = [m for m in moves if m.complete]
                 expected = [m for m in target if m['complete']
@@ -410,7 +411,7 @@ class TestRealM3MinimumTypes(unittest.TestCase):
             self.assertEqual(tuple((round(a * 1000), round(b * 1000))
                                    for a, b in final[0].centers),
                              audit['f2_centers'])
-            _, _, bis = chan.chan_fx_bi(raw_bars(case), standard='81')
+            _, _, bis = chan.chan_fx_bi(raw_bars(case), standard='81', min_k_gap=3)
             with self.assertRaises(ValueError):
                 chan.confirm_level_up(bis[:-1], now, 'F2')
 
@@ -547,6 +548,12 @@ def m3_strict_records(audit, case):
     return out
 
 
+def frozen_fixed_bis(rows, standard):
+    """按历史成笔间隔重建已固定的笔，不含末笔。"""
+    gap = 3 if standard == '81' else None
+    return chan.chan_fx_bi(rows, standard=standard, min_k_gap=gap)[2][:-1]
+
+
 class TestRealM3StrictF2Boundaries(unittest.TestCase):
     def test_independent_complete_f1_tables_at_every_raw_prefix(self):
         """34个完整F1的组成、全程极值、三段交集和首次确认逐原始前缀核对。"""
@@ -556,7 +563,7 @@ class TestRealM3StrictF2Boundaries(unittest.TestCase):
             bars = raw_bars(case)
             seen = {}
             for count in range(1, len(bars)+1):
-                fixed = chan.chan_fx_bi(bars[:count], standard=audit['standard'])[2][:-1]
+                fixed = frozen_fixed_bis(bars[:count], audit['standard'])
                 moves = [m for m in chan.same_level_decompose(fixed) if m.complete]
                 expected = [m for m in records if m['confirmed_raw_count'] <= count]
                 self.assertEqual([move_record(m, full_time=True) for m in moves],
@@ -606,7 +613,7 @@ class TestRealM3StrictF2Boundaries(unittest.TestCase):
             if key == 'M3I106':
                 self.assertEqual((move.low, units[proof].low), (1.086, 1.085))
             with self.assertRaises(ValueError):
-                chan.confirm_level_up(chan.chan_fx_bi(raw_bars(case), standard=audit['standard'])[2][:-1], now, 'F2')
+                chan.confirm_level_up(frozen_fixed_bis(raw_bars(case), audit['standard']), now, 'F2')
 
     def test_strict_rejection_and_insufficient_evidence_cannot_be_overridden_by_force(self):
         """完成F1→F2的真实必要条件；无效结构不评力度，未来毒字段不提前可见。"""
@@ -718,7 +725,7 @@ class TestRealM3CompleteF1ThirdPoints(unittest.TestCase):
             rows = raw_bars(case, timed=True)
             frozen, history = {}, {}
             for count, row in enumerate(rows, 1):
-                fixed = chan.chan_fx_bi(rows[:count], standard=audit['standard'])[2][:-1]
+                fixed = frozen_fixed_bis(rows[:count], audit['standard'])
                 completed = [m for m in chan.same_level_decompose(fixed) if m.complete]
                 for m in completed:
                     old = frozen.get(m.seg_start)

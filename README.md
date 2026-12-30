@@ -7,7 +7,7 @@
 | 项目 | 约定 |
 |---|---|
 | 发行名 / 导入名 | `chan-lun-core` / `chan` |
-| 当前源码版本 | `1.2.7`（发布候选，未发布）；发行可用性以 PyPI / GitHub Release 为准，核对 `chan.__version__` 与实际导入路径 |
+| 当前源码版本 | `1.2.8`（开发中，未发布）；发行可用性以 PyPI / GitHub Release 为准，核对 `chan.__version__` 与实际导入路径 |
 | 安装示例基线 | `1.2.6`（已发布）；发行状态见 CHANGELOG |
 | 运行兼容目标 | Python 3.6、numpy 1.14、pandas 0.23 及以上；验证范围见下文 |
 | 开发与构建 | Python 3.10+，使用本仓库 `requirements-dev.txt` |

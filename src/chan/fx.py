@@ -37,7 +37,7 @@ class NewBar(object):
             用于回溯"这根合并K线由哪几根原始K线组成"。
     """
 
-    __slots__ = ["dt", "open", "high", "low", "close", "volume", "elements"]
+    __slots__ = ["dt", "open", "high", "low", "close", "volume", "elements", "_high_span", "_low_span"]
 
     def __init__(self, dt: Any, open_: float, high: float, low: float,
                  close: float, volume: float,
@@ -50,12 +50,21 @@ class NewBar(object):
         self.volume = volume
         # 原始bar索引; None 等价于空列表
         self.elements = elements if elements is not None else []
+        # 手工构造只知道包含组时，极值可能位于组内任一根。
+        span = (elements[0], elements[-1]) if elements else None
+        self._high_span = self._low_span = span
 
     def to_dict(self) -> Dict[str, Any]:
         """转 dict(测试与展示用), elements 拷贝一份防外部误改"""
         return {"dt": self.dt, "open": self.open, "high": self.high,
                 "low": self.low, "close": self.close, "volume": self.volume,
                 "elements": list(self.elements)}
+
+
+def _source_span(bars, elements, field, value):
+    """课81：按最终合并值查找首末次命中，首组反复改变合并方向也适用。"""
+    hits = [i for i in elements if bars[i][field] == value]
+    return hits[0], hits[-1]
 
 
 def remove_includes(bars: List[Dict[str, Any]]) -> List[NewBar]:
@@ -118,6 +127,10 @@ def remove_includes(bars: List[Dict[str, Any]]) -> List[NewBar]:
         new_elems = last.elements + [i]
         out[-1] = NewBar(b["dt"], new_open, new_high, new_low, new_close,
                          new_vol, new_elems)
+    for group in out:
+        if len(group.elements) > 1:
+            group._high_span = _source_span(bars, group.elements, "high", group.high)
+            group._low_span = _source_span(bars, group.elements, "low", group.low)
     return out
 
 

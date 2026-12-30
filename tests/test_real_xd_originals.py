@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# 历史81标注按合并下标间隔3冻结，显式重放；106沿用原标准。
 """课62/65/67/71/78/81/106真实日线四窗口的独立线段标注。
 
 512880上市首段(两标准分叉与未完成反例)、2025自然边界窗口(第一种
@@ -68,12 +69,31 @@ def xd_records(xds):
 
 
 class TestRealXdOriginals(unittest.TestCase):
+    def test_default_81_extremes_in_contained_endpoints(self):
+        """课81原始间隔：直接查512880原始高低点，不以合并组末日代替极值日。"""
+        for label, expected in zip(load_windows(), [
+                [(40, 43, 63, 68), (43, 46, 68, 73)],
+                [(8, 11, 10, 16)], [], []]):
+            raw = source_bars(label['raw_rows'])
+            groups, _, bis = chan_fx_bi(raw)
+            adjacent = []
+            for bi in bis:
+                i, j = bi.start_index, bi.end_index
+                self.assertGreaterEqual(j-i, 3)
+                left, right = ('high', 'low') if bi.direction == 'down' else ('low', 'high')
+                a = max(k for k in groups[i].elements if raw[k][left] == bi.start_value)
+                b = min(k for k in groups[j].elements if raw[k][right] == bi.end_value)
+                self.assertGreaterEqual(b-a-1, 3)
+                if j-i == 3:
+                    adjacent.append((i, j, a, b))
+            self.assertEqual(adjacent, expected, label['id'])
+
     def test_full_tables_match_frozen_labels(self):
         """四窗口合并组/分型/两标准笔/线段全表与冻结标注逐项一致。"""
         for label in load_windows():
             raw = source_bars(label['raw_rows'])
-            for standard in ('81', '106'):
-                bars, fxs, bis = chan_fx_bi(raw, standard=standard)
+            for standard, gap in (('81', 3), ('106', None)):
+                bars, fxs, bis = chan_fx_bi(raw, standard=standard, min_k_gap=gap)
                 self.assertEqual(
                     [dict(elements=b.elements, low_ticks=round(b.low * 1000),
                           high_ticks=round(b.high * 1000)) for b in bars],
@@ -126,8 +146,8 @@ class TestRealXdOriginals(unittest.TestCase):
             extensions = []
             for count in range(1, total + 1):
                 observation = label['observations'][str(count)]
-                for standard in ('81', '106'):
-                    _, fxs, bis = chan_fx_bi(raw[:count], standard=standard)
+                for standard, gap in (('81', 3), ('106', None)):
+                    _, fxs, bis = chan_fx_bi(raw[:count], standard=standard, min_k_gap=gap)
                     self.assertEqual(len(fxs), observation['fx_n'],
                                      (label['id'], standard, count))
                     self.assertEqual(len(bis),

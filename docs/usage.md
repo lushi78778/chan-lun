@@ -293,8 +293,15 @@ sells = find_sell_points(bis, zss, trend_bc)
 | `zs` | `find_zs`、`track_zs`、`ZS`、`ZsEvent` | 返回中枢，或 `(zss, events)` 事件流 |
 | `zs` | `zs_relation`、`build_expanded_zs`、`classify_trend` | 中枢关系、扩展构造与走势粗分类 |
 
-默认成笔标准是 81 课：`MIN_K_GAP=3`，两个分型中心在无包含序列的
-下标差至少为 4。标准名可用常量 `BI_STANDARD_81`/`BI_STANDARD_106`
+默认按课81附文成笔。先检查包含处理后顶底分型不共用 K 线（中心下标差
+至少 3），再从两个原始极值之间数至少 3 根 K 线，不含端点，缺口不抵根数。
+同一包含组内重价时取两端最近的极值，只有最短间隔也满足才通过。
+`NewBar.dt` 和笔端点时间沿用合并组末根。手工构造的合并组缺乏极值位置时
+按组边界保守计算，建议直接使用 `remove_includes` 输出，避免丢失来源。
+
+显式 `min_k_gap` 仍按合并下标控制间隔。要复现 1.2.7 的成笔规则，用
+`min_k_gap=3`；使用新默认时省略或传 `None`。
+标准名可用常量 `BI_STANDARD_81`/`BI_STANDARD_106`
 （值 `'81'`/`'106'`，见 [API](api.md) §6）。显式选择 106 课
 标准：
 

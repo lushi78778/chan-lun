@@ -4,6 +4,7 @@ import ast
 import copy
 from datetime import datetime, timedelta
 from fractions import Fraction
+from functools import partial
 import importlib.util
 import hashlib
 import json
@@ -1085,7 +1086,19 @@ class TestPointPacketAdmissionAssets(unittest.TestCase):
         _, packet = self.packet()
         before = copy.deepcopy(packet)
         audit = TestE1CompleteTypes81Assets.inputs()[0]
-        result = checker.check_packet(packet, standard='81')
+        # 课81原始间隔的运行时回归，独立旧表只验证下方的历史口径。
+        current = checker.check_packet(packet, standard='81')
+        self.assertEqual(packet, before)
+        self.assertEqual(current['consumer_batches'], 14)
+        self.assertEqual(current['checks']['future_poison_checks'], 14)
+        self.assertEqual(current['checks']['before_arrival_checks'], 14)
+        self.assertEqual(next(b['raw_count'] for b in current['batches'] if b['f2']), 488)
+        self.assertFalse(current['theoretical_acceptance'])
+
+        # 仅对本次历史重放固定合并下标间隔，仍调用真实成笔函数。
+        legacy = partial(checker.chan.chan_fx_bi, min_k_gap=3)
+        with patch.object(checker.chan, 'chan_fx_bi', legacy):
+            result = checker.check_packet(packet, standard='81')
         self.assertEqual(packet, before)
         self.assertEqual(result['raw_prefixes'], 630)
         self.assertEqual(result['consumer_batches'], 12)

@@ -194,7 +194,7 @@ docstring 与模块测试。
 | `WEDGE_MIN_RUN` | `4` | 楔型最少 Zn 样本（工程阈值） |
 | `MAX_LEVELS_DEFAULT` / `MIN_UNITS_FOR_NEXT` | `8` / `3` | 多级分解上推参数 |
 | `MA_PERIODS` | `(5,13,21,34,55,89,144,233)` | 板块均线周期（课 106） |
-| `MIN_K_GAP` | `3` | 成笔最少间隔 K 数 |
+| `MIN_K_GAP` | `3` | 课81默认在原始极值之间计数，显式传给 `min_k_gap` 时按合并下标计数，见[成笔用法](usage.md) |
 
 事件 `kind` 值域：`buy1/buy2/buy3/sell1/sell2/sell3`（点位类）、
 `up/down/consolidation`（走势方向/类型）、`top/bottom`（分型与底顶）。

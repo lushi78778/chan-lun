@@ -8,8 +8,9 @@ chan.bi —— 笔的识别
   笔: 相邻顶底分型之间的波动(其他波动忽略)。必须一顶一底交替。
   精化标准(课77/81):
     - 顶分型极值 > 底分型极值(顶必须高于底);
-    - 顶最高K线与底最低K线之间(不考虑包含)至少 3 根独立K线,
-      即无包含序列中两个分型中间K线的索引差 >= 4(中间隔 3 根);
+    - 课81附文：“顶分型与底分型经过包含处理后，不允许共用 K 线”。
+      中心下标差至少3，另在两个原始极值之间数满3根，不含端点。
+      同价多次取最近一对作为保守下界。缺口不替代时间。
     - 同向连续分型取极端者(顶取更高、底取更低)。
 
 本模块是管线第二层: 无包含序列 + 分型 -> 笔(BI)。
@@ -36,7 +37,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from chan.fx import FX, NewBar, find_fxs, remove_includes
 
-# 成笔的最小独立K线间隔数(课81: 至少3根, 即索引差 >= 4)
+# 课81默认取原始极值间隔；显式传参沿用合并序列间隔
 MIN_K_GAP = 3
 BI_STANDARD_81 = "81"
 BI_STANDARD_106 = "106"
@@ -130,7 +131,7 @@ def find_bis(new_bars: List[NewBar],
     参数:
         new_bars: remove_includes 的输出(无包含K线序列)。
         fxs: 分型列表; None = 用 find_fxs(new_bars) 现算。
-        min_k_gap: 成笔的最小独立K线间隔数; None按标准选择(81为3,
+        min_k_gap: 显式值按合并下标计算; None按标准选择(81原始间隔为3,
             106为2)。显式参数可额外限制间隔, 106始终保留六K必要条件。
             调小(如 2)会得到更灵敏、数量更多的笔, 调大则笔更稳健;
             仅用于不同级别/流动性的适配, 默认即标准。
@@ -142,7 +143,7 @@ def find_bis(new_bars: List[NewBar],
         list of BI, 按时间顺序, 顶底交替。
 
     规则要点:
-        - 反向分型满足成笔条件(中间独立K线数 >= min_k_gap 且
+        - 反向分型满足成笔条件(达到所选间隔且
           顶高于底 / 底低于顶) -> 确认新笔, last 指针移到该分型;
         - 同向分型取极端(顶取更高、底取更低): 替换 last 指针, 同时
           **更新最后一笔的终点**(若该分型是最后一笔终点)——
@@ -150,6 +151,7 @@ def find_bis(new_bars: List[NewBar],
           反之新低同理;
         - 反向分型不满足成笔条件 -> 忽略该分型, 继续向后找。
     """
+    raw_gap = standard == BI_STANDARD_81 and min_k_gap is None
     min_k_gap = _bi_inputs(new_bars, min_k_gap, standard, ma5)
     if fxs is None:
         fxs = find_fxs(new_bars)
@@ -191,6 +193,14 @@ def find_bis(new_bars: List[NewBar],
             standard_ok = (start >= 1 and end + 1 < len(new_bars) and end - start >= 3)
             if standard_ok:
                 standard_ok = _touch_ma5(new_bars, ma5, start, end, direction)
+        # 课81：相距四个合并下标已经足够；只在两组三K恰好相邻时
+        # 需要原始极值的位置。重价取最近一对，来源不明不额外放宽。
+        if raw_gap and gap == 2:
+            left, right = new_bars[last.bar_index], new_bars[fx.bar_index]
+            a = left._high_span if last.kind == "top" else left._low_span
+            b = right._low_span if fx.kind == "bottom" else right._high_span
+            if a and b:
+                gap = b[0] - a[1] - 1
         if gap >= min_k_gap and cond_value and standard_ok:
             a, b = (last, fx) if last.bar_index < fx.bar_index else (fx, last)
             bis.append(BI(direction, a, b,

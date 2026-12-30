@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# 历史81标注按合并下标间隔3冻结，显式重放；106沿用原标准。
 """课108: R2 因果底顶及81笔级条件算术的独立真实标注。
 
 预期由原始行情、独立整数人工表经独立编译器冻结, 测试只读取标签,
@@ -101,7 +102,7 @@ def unit_ticks(units):
 def library_units(case):
     """全窗口库链单元: bi级为固定笔。"""
     bars = raw_bars(case)
-    _, _, bis = chan.chan_fx_bi(bars, standard=case['standard'])
+    _, _, bis = chan.chan_fx_bi(bars, standard=case['standard'], min_k_gap=3 if case['standard'] == '81' else None)
     return bis[:-1]
 
 
@@ -259,6 +260,7 @@ class TestRealCausalFormation(unittest.TestCase):
         cases = load_labels()['cases']
         self.assertEqual(set(LEGACY_CAUSAL_F1_AUDIT), {c['window_key'] for c in cases})
         for case in cases:
+            gap = 3 if case['standard'] == '81' else None
             key = case['window_key']
             audit = LEGACY_CAUSAL_F1_AUDIT[key]
             a, z, kind, direction, _, centers, _ = audit['f1']
@@ -268,7 +270,7 @@ class TestRealCausalFormation(unittest.TestCase):
             bars = raw_bars(case)
             seen = None
             for count in range(1, audit['confirmed_raw_count']+1):
-                fixed = chan.chan_fx_bi(bars[:count], standard=case['standard'])[2][:-1]
+                fixed = chan.chan_fx_bi(bars[:count], standard=case['standard'], min_k_gap=gap)[2][:-1]
                 moves = chan.same_level_decompose(fixed)
                 complete = [m for m in moves if m.complete]
                 target = [m for m in complete if m.seg_start == a]
@@ -397,9 +399,10 @@ class TestRealCausalFormation(unittest.TestCase):
     def test_library_structure_matches_frozen_labels(self):
         """课65/67: 库全窗口链与冻结结构逐字段一致; 不读标签外预期。"""
         for case in load_labels()['cases']:
+            gap = 3 if case['standard'] == '81' else None
             bars = raw_bars(case)
             granularity = case.get('granularity', 'day')
-            _, _, bis = chan.chan_fx_bi(bars, standard=case['standard'])
+            _, _, bis = chan.chan_fx_bi(bars, standard=case['standard'], min_k_gap=gap)
             fixed = bis[:-1]
             self.assertEqual(bi_records(bis), case['foundation']['bis'],
                              case['id'])
@@ -416,6 +419,7 @@ class TestRealCausalFormation(unittest.TestCase):
         恰合; 一类裁定可见恰为证明段首确认、三类点可见恰为回试单元
         首确认、引发中枢核心可见恰为zn[1]首确认。"""
         for case in load_labels()['cases']:
+            gap = 3 if case['standard'] == '81' else None
             bars = raw_bars(case)
             foundation = case['foundation']
             frozen = foundation['bis']
@@ -425,7 +429,7 @@ class TestRealCausalFormation(unittest.TestCase):
             previous = 0
             for count in range(1, len(bars) + 1):
                 _, _, bis = chan.chan_fx_bi(bars[:count],
-                                            standard=case['standard'])
+                                            standard=case['standard'], min_k_gap=gap)
                 fixed = bis[:-1]
                 records = bi_records(bis)
                 self.assertEqual(records[:len(fixed)], frozen[:len(fixed)],
@@ -709,6 +713,7 @@ class TestRealCausalFormation(unittest.TestCase):
         """课65: 原始行情先截观察时刻; NaN、缺价格字段及未来结构均
         不可读; 裁定可见边界恰为证明段/三类回试单元首确认。"""
         for case in load_labels()['cases']:
+            gap = 3 if case['standard'] == '81' else None
             bars = raw_bars(case)
             first = case['first_point']
             formation = case['formation']
@@ -719,7 +724,7 @@ class TestRealCausalFormation(unittest.TestCase):
             for stop in stop_points:
                 now = bars[stop - 1]['dt']
                 baseline = chan.analyze_at(bars[:stop], now,
-                                           bi_standard=case['standard'])
+                                           bi_standard=case['standard'], min_k_gap=gap)
                 poisoned = [dict(bar) for bar in bars]
                 for bar in poisoned[stop:]:
                     bar.pop('open')
@@ -729,7 +734,7 @@ class TestRealCausalFormation(unittest.TestCase):
                               close=float('nan'), volume=1)
                 self.assertEqual(
                     chan.analyze_at(poisoned + [future], now,
-                                    bi_standard=case['standard']).to_dict(),
+                                    bi_standard=case['standard'], min_k_gap=gap).to_dict(),
                     baseline.to_dict(), (case['id'], stop))
                 expected = len([unit for unit in case['units']
                                 if unit['confirmed_raw_count'] <= stop])
@@ -806,7 +811,7 @@ class TestE1Formation81(unittest.TestCase):
         self.expected = e1_81_units(self.case)
 
     def actual(self, count):
-        fixed = chan.chan_fx_bi(self.bars[:count], standard='81')[2][:-1]
+        fixed = chan.chan_fx_bi(self.bars[:count], standard='81', min_k_gap=3)[2][:-1]
         records = [bi_unit_record(bi, E1_81_CAUSAL_AUDIT['counts'][i],
                                   self.rows, '60m') for i, bi in enumerate(fixed)]
         self.assertEqual(records, self.expected[:len(records)])
@@ -860,12 +865,12 @@ class TestE1Formation81(unittest.TestCase):
             self.assertEqual(chan.formation_state(None, center_id, [event], clock(630)).phase, 'waiting')
         for count in (310, 311, 362, 363, 431, 432, 613, 614):
             at = self.bars[count-1]['dt']
-            baseline = chan.analyze_at(self.bars, at, bi_standard='81').to_dict()
+            baseline = chan.analyze_at(self.bars, at, bi_standard='81', min_k_gap=3).to_dict()
             poisoned = [dict(b) for b in self.bars]
             for bar in poisoned[count:]:
                 bar.pop('open')
                 bar.update(high=float('nan'), low=-999, close=99999)
-            self.assertEqual(chan.analyze_at(poisoned, at, bi_standard='81').to_dict(), baseline)
+            self.assertEqual(chan.analyze_at(poisoned, at, bi_standard='81', min_k_gap=3).to_dict(), baseline)
 
     def test_auxiliary_buy_anchor_is_inside_later_complete_f1(self):
         """c15不是完整F1端点；新81完成端1356与旧106的1406分开。"""
@@ -947,7 +952,7 @@ class TestE1CompleteTypes81(unittest.TestCase):
         return self.bars[count-1]['available_dt']
 
     def inputs(self, count):
-        fixed = chan.chan_fx_bi(self.bars[:count], standard='81')[2][:-1]
+        fixed = chan.chan_fx_bi(self.bars[:count], standard='81', min_k_gap=3)[2][:-1]
         moves = [m for m in chan.same_level_decompose(fixed) if m.complete]
         expected = [r for r in self.records if r['confirmed_raw_count'] <= count]
         self.assertEqual(len(moves), len(expected))

@@ -82,7 +82,8 @@ REPLAY_TAIL_KINDS = dict(appeared=541, revised=53, withdrawn=4)
 
 
 def pipeline_counts(bars, standard):
-    result = analyze_bars(bars, bi_standard=standard)
+    # 旧规模基线固定合并间隔，默认81的原始间隔独立验证。
+    result = analyze_bars(bars, bi_standard=standard, min_k_gap=3 if standard == "81" else None)
     levels = decompose_levels(result.bis)
     return result, dict(
         new_bars=len(result.new_bars), fxs=len(result.fxs),
@@ -123,7 +124,7 @@ class TestPerformanceBaseline(unittest.TestCase):
         changes = 0
         kinds = dict(appeared=0, revised=0, withdrawn=0)
         first_observed = None
-        for snapshot in replay_bars(DAILY_BARS, observations=observations):
+        for snapshot in replay_bars(DAILY_BARS, observations=observations, min_k_gap=3):
             snapshots += 1
             if first_observed is None:
                 first_observed = snapshot.observed_dt

@@ -69,6 +69,12 @@ class TestNormalizeBars(unittest.TestCase):
 
 
 class TestRemoveIncludes(unittest.TestCase):
+    def test_first_group_repeated_high_after_direction_change(self):
+        """首组先向上再向下合并，回到同价时保留首末原始位置。"""
+        group, = remove_includes(mk_bars([(0, 8, 4), (1, 10, 4), (2, 8, 6)]))
+        self.assertEqual(group._high_span, (0, 2))
+        self.assertEqual(group._low_span, (0, 1))
+
     def test_no_include(self):
         bars = mk_bars([(1, 10, 8), (2, 11, 9), (3, 10.5, 8.5)])
         nb = remove_includes(bars)
@@ -133,6 +139,35 @@ class TestFindFX(unittest.TestCase):
 
 
 class TestFindBI(unittest.TestCase):
+    def test_81_raw_gap_and_disjoint_fractals(self):
+        """课81附文：合并后分型不共用，原始极值之间另数三根；缺口不能补根数。"""
+        middle = [(11, 13), (12, 15), (10, 12), (8, 10), (6, 8), (7, 9)]
+        cases = [
+            (middle, 0),
+            (middle[:3] + [(10.5, 11.5)] + middle[3:], 1),
+            (middle[:3] + [(9, 11)] + middle[3:], 1),
+            # 原始间隔足够，但合并后三根分型共用一根。
+            (middle[:3] + [(10.5, 11.5), (10.6, 11.4)] + middle[4:], 0),
+            # 顶组中极值在首、末、两端。重价按最近一对保守处理。
+            (middle[:2] + [(12.5, 14)] + middle[2:], 1),
+            (middle[:2] + [(12.5, 16)] + middle[2:], 0),
+            (middle[:2] + [(12.5, 15)] + middle[2:], 0),
+            # 底组极值分别在首根、末根、两端。
+            (middle[:5] + [(6.5, 7.5)] + middle[5:], 0),
+            (middle[:5] + [(5, 8)] + middle[5:], 1),
+            (middle[:5] + [(6, 7.5)] + middle[5:], 0),
+        ]
+        for rows, expected in cases:
+            for window in (rows, [(25-h, 25-l) for l, h in rows]):
+                raw = mk_bars([(i, h, l) for i, (l, h) in enumerate(window)])
+                nb, fxs, bis = chan_fx_bi(raw)
+                self.assertEqual(len(fxs), 2)
+                self.assertEqual(len(bis), expected, window)
+                self.assertEqual(len(find_bis(nb)), expected)
+                self.assertEqual(len(find_bis(nb, fxs, min_k_gap=3)),
+                                 int(fxs[1].bar_index - fxs[0].bar_index >= 4))
+                self.assertEqual(chan_fx_bi(raw[:-1])[2], [])
+
     def test_two_bis_sawtooth(self):
         # 顶@2 -> 底@6(间隔3根) -> 顶@10(间隔3根): 两笔
         rows = [(1, 10, 9), (2, 11, 10), (3, 12, 11), (4, 11, 10),
