@@ -1055,20 +1055,20 @@ NaN/inf、布尔/字符、映射/集合或错误项数抛 `ValueError`，不转�
 from chan import (scan_strict_divergence, strict_nested_chain,
                   strict_completion_cascade, travel_force)
 
-# 调用模板，须先准备 scan、units、sub_units 和 as_of。
-# scan 同 §6.15; layers 逐重显式供给相邻下级单元表(级别邻接
-# 由调用方明示, 不按 K 线周期名猜级别)
-chain = strict_nested_chain(
-    scan.results[0], units, [('sub', sub_units)], as_of,
-    force_fn=lambda reference, leave: (travel_force(reference),
-                                       travel_force(leave)),
-    force_method='unit_travel')
-print(chain.depth, chain.complete, chain.break_depth, chain.break_reason)
+# 先准备 units、sub_units、level 和 as_of。每个观察时点重新扫描。
+def travel_pair(reference, leave):
+    return travel_force(reference), travel_force(leave)
 
-# 课37"c 必然是次级别的": 对背驰段端点单元逐层复核次级完成
-cascade = strict_completion_cascade(scan.results[0], units,
-                                    [('sub', sub_units)], as_of)
-print(cascade.depth, cascade.complete)
+scan = scan_strict_divergence(units, as_of, level, travel_pair, 'unit_travel',
+                              monotonic_force=True)
+layers = [('sub', sub_units)]
+for parent in scan.results:
+    chain = strict_nested_chain(parent, units, layers, as_of,
+                                travel_pair, 'unit_travel')
+    print(parent.divergence_id, parent.status, chain.break_reason, chain.turn_dt)
+    # 可独立核对端点单元完成情况，包括已否决的父级。
+    cascade = strict_completion_cascade(parent, units, layers, as_of)
+    print(cascade.depth, cascade.complete)
 ```
 
 `strict_nested_chain(divergence, units, layers, as_of, force_fn=None,
@@ -1089,6 +1089,16 @@ force_method=None)`（课61区间套定位/课27定理）返回 `StrictChain`：
 恰覆盖上层端点单元；返回 `StrictCompletion`，`levels` 逐层结果
 （层1起，首个未通过层即止，其余声明层保留原状态），`complete`
 为端点单元被逐层证明次级完成。
+
+课61中，只有父级假设仍有效时才沿该段向下定位。若最新结果为
+`open_force_exceeded`，区间套在父级停止，不再沿用旧的转折时间和价格。
+保留过去观察时点的记录。传入旧候选时接口不会自动重新评估父级力度。
+即使次级完成级联通过，也不能据此恢复父级一类点或推导其二类点。
+
+`analyze_point_chain` 独立使用 MACD 辅助一类点，没有接收严格扫描结果。
+课61图例中的74点兼有二卖与三卖，各自需要证据。撤销一组背驰假设时，
+应分别检查一类锚点和三类点所属中枢。离开段满足三类几何条件，也须核对
+中枢当时是否已知，才能按 `find_third_points` 的时间约定登记点位。
 
 ### 6.17 中枢演化谱系、反转轮次与可视因果图
 

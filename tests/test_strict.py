@@ -677,6 +677,35 @@ class TestStrictNestedChain(unittest.TestCase):
         self.assertEqual((chain.levels[0].status, chain.levels[0].reason),
                          ('no_compare_legs', STRICT_INSUFFICIENT))
 
+    def test_lesson61_open_rejection_stops_previously_located_chain(self):
+        """课61：同一父级候选曾有细级定位，新证据否定后不沿用旧转折。"""
+        units, _ = sample()
+        early, late = units[12].confirmed_dt, units[14].confirmed_dt
+
+        def scan(now):
+            return scan_strict_divergence(units, now, 'main', lambda a, b: (2, len(b)),
+                                          'count', monotonic_force=True).results[0]
+
+        sub = self._units([(72, 70, 3), (70, 67.5, 2), (67.5, 69, 3),
+                           (69, 68, 2), (68, 69.5, 2), (69.5, 67, 8)],
+                          'sub', units[12].start_dt)
+        candidate = scan(early)
+        old = strict_nested_chain(candidate, units, [('sub', sub)], early,
+                                  lambda a, b: (2, 1), 'example')
+        self.assertTrue(old.complete)
+        self.assertEqual(old.turn_price, 67)
+        rejected = scan(late)
+        self.assertEqual(rejected.divergence_id, candidate.divergence_id)
+        self.assertEqual(rejected.reason, 'open_force_exceeded')
+        # 即使新的离开区间有可定位的两层细级输入，也不能绕过父级否决。
+        layers = [('sub', self.sub_units()), ('tick', self.tick_units())]
+        chain = strict_nested_chain(rejected, units, layers, late,
+                                    lambda a, b: self.fail('父级否决后不得调用细级力度'), 'guard')
+        self.assertEqual((chain.depth, chain.break_depth, chain.break_reason), (0, 0, 'parent_rejected'))
+        self.assertEqual((chain.complete, chain.turn_dt, chain.turn_price), (False, None, None))
+        self.assertEqual(chain.confirmed_dt, late)
+        self.assertEqual(scan(early), candidate)
+
     def test_parent_rejected_short_circuits(self):
         """父级已否决: 不消费任何重, break_depth=0/parent_rejected。"""
         prices = [120, 110, 115, 108, 114, 90, 95, 88, 94, 70, 74, 60, 72, 67, 69, 65, 76]
@@ -835,6 +864,22 @@ class TestStrictCompletionCascade(unittest.TestCase):
                            (65.9, 65.4, 0.5), (65.4, 65.2, 0.5),
                            (65.2, 65.0, 1.0), (65.0, 65.7, 1.0)],
                           'tick', T + timedelta(hours=297))
+
+    def test_lesson61_child_completion_cannot_restore_rejected_parent(self):
+        """课35/37/61：端点单元有完成证据，与父级力度是否被否定分别判定。"""
+        units, _ = sample()
+        sub = self.sub_units()
+        now = sub[-1].confirmed_dt
+        self.assertLess(now, units[15].confirmed_dt)
+        parent, = scan_strict_divergence(units, now, 'main', lambda a, b: (2, len(b)),
+                                         'count', monotonic_force=True).results
+        self.assertEqual(parent.reason, 'open_force_exceeded')
+        layers = [('sub', sub)]
+        cascade = strict_completion_cascade(parent, units, layers, now)
+        self.assertTrue(cascade.complete)
+        self.assertEqual(cascade.levels[0].unit_id, 'u14')
+        self.assertEqual(cascade.confirmed_dt, now)
+        self.assertEqual(strict_nested_chain(parent, units, layers, now).break_reason, 'parent_rejected')
 
     def test_confirmed_cascade_single_layer(self):
         """端点单元恰为细级完成类型: 该层confirmed并级联至末组成单元。"""

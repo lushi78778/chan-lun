@@ -6102,7 +6102,8 @@ class TestS3SourceBridge(unittest.TestCase):
         from chan.first import _positive_area
 
         for contract, gates in (('current', (826, 900, 1344)), ('fixed', (830, 911, 1349))):
-            _, units, _, rows, moves = s3_source_bridge_input(contract)
+            _, units, _, rows, moves, contexts = s3_source_consumers_input(contract)
+            previous = None
             for end, n, area in zip((11, 12, 13), gates, (1.2190462, 1.2598975, 10.2432542)):
                 self.assertEqual(units[end]['confirmed_raw_count'], n)
                 bars = rows[:n]
@@ -6144,6 +6145,26 @@ class TestS3SourceBridge(unittest.TestCase):
                 self.assertEqual((checked.status, checked.reason),
                                  ('rejected', 'open_force_exceeded') if end == 13
                                  else ('candidate', 'trend_open'))
+                # 课61：只终止本次比较的区间套。空细级输入不构成定位证据。
+                nested = chan.strict_nested_chain(checked, moves, [('sub', [])], now)
+                self.assertEqual(nested.break_reason, 'parent_rejected' if end == 13 else None)
+                self.assertIsNone(nested.turn_price)
+                chain = chan.analyze_point_chain(moves, bars, now, 'F1')
+                self.assertFalse(chain.first_points or chain.second_points or chain.third_points)
+                self.assertFalse(chain.contexts or chain.formations)
+
+                # 课20/61：B 的三买几何不补发为实时点；A、P 的独立三买仍有效。
+                active = [c for c in contexts if c.center.confirmed_dt <= now]
+                by_name = {c.context_id.rsplit(':', 1)[1]: c for c in active}
+                self.assertGreater(by_name['B'].center.confirmed_dt, moves[11].start_dt)
+                points = chan.find_third_points(moves, active, now)
+                names = ('A', 'P') if contract == 'current' else ('A',)
+                self.assertCountEqual([(p.context_id, p.kind, p.price, p.pull_move_id) for p in points],
+                                      [(by_name[k].context_id, 'buy3', 4.488, moves[8].move_id)
+                                       for k in names])
+                if previous is not None:
+                    self.assertEqual(points, previous)
+                previous = points
 
     def test_source_whole_automatic_type_is_open_with_three_sell_candidates(self):
         def forbidden(x,y):raise AssertionError('开放候选不评估力度')
