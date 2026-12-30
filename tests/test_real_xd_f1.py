@@ -4798,6 +4798,29 @@ class TestConditionedOriginRawContracts(unittest.TestCase):
                 case,units,a,rows,_ = expanded_suffix_input(key,contract)
                 self._check_conditional_clock(case,units,rows,a['seed'],contract,a['f1'])
 
+    def test_lesson78_first_start_break_with_predecessor(self):
+        """课78：给定前段，首起先破时不可用同笔的局部证书反向确认。"""
+        for key, seed, first, breach, end, proof, current, fixed in (
+                ('M2', 201, 248, 255, 257, 260, (4716, 4767), (4727, 4774)),
+                ('Y1', 221, 231, 238, 240, 243, (2507, 2568), (2512, 2580))):
+            rows = m3_xd_rows(m3_xd_case(M3_XD_RECURSION_AUDIT[key]))
+            for drop, (cancel, known) in enumerate((current, fixed)):
+                for n in (cancel, known-1, known):
+                    pens = chan.chan_fx_bi(rows[:n], standard='106')[2]
+                    if drop:
+                        pens = pens[:-1]
+                    sign = 1 if pens[first].direction == 'up' else -1
+                    self.assertLess(sign*(pens[breach].end_value-pens[first].start_value), 0)
+                    anchor = (0, pens[seed].direction, pens[seed].start_value)
+                    premise = dict(basis='given_recent', anchor=anchor, available_bi=0)
+                    done = [x for x in chan.find_xds(pens[seed:], premise) if x.complete]
+                    self.assertFalse(any(x.end_index == pens[first-1].end_index for x in done))
+                    target = [x for x in done if x.start_index == pens[239 if key == 'M2' else 226].start_index]
+                    self.assertEqual(len(target), int(n == known), (key, drop, n))
+                    if target:
+                        self.assertEqual((target[0].end_index, target[0].evidence_end_index),
+                                         (pens[end].end_index, pens[proof].end_index))
+
     def test_default_m2_gap_then_first_pen_break(self):
         """课67、71：父段缺口待证，后两段即使先选向也不能提前发布。"""
         for contract in ('current', 'fixed'):
