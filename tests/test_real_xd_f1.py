@@ -6097,6 +6097,41 @@ class TestS3SourceBridge(unittest.TestCase):
             self.assertFalse(any(x.complete for x in chan.find_xds(bis,origin_premise=dict(basis='unknown',anchor=(0,'down',3.939),available_bi=None))))
         self.assertFalse(a['automatic_origin_proven']);self.assertFalse(a['global_unique_origin_proven'])
 
+    def test_s3_open_sell_candidate_macd_evidence(self):
+        """课24/37/61。按已确认离开部分观察红柱面积，不提前确认一卖。"""
+        from chan.first import _positive_area
+
+        for contract, gates in (('current', (826, 900, 1344)), ('fixed', (830, 911, 1349))):
+            _, units, _, rows, moves = s3_source_bridge_input(contract)
+            for end, n, area in zip((11, 12, 13), gates, (1.2190462, 1.2598975, 10.2432542)):
+                self.assertEqual(units[end]['confirmed_raw_count'], n)
+                bars = rows[:n]
+                now = bars[-1]['available_dt']
+                visible = moves[:end+1]
+                result, = chan.scan_strict_divergence(visible, now, 'F1').results
+                self.assertEqual((result.kind, result.status, result.reason),
+                                 ('sell1', 'candidate', 'trend_open'))
+                self.assertEqual(result.reference_ids, (moves[7].move_id,))
+                self.assertEqual(result.leave_ids, tuple(m.move_id for m in visible[11:]))
+                self.assertEqual(dict(result.conditions), dict(
+                    trend=None, separated_centers=True, new_extreme=True,
+                    leave_third_point=True if end >= 12 else None))
+                self.assertFalse(chan.find_first_points(visible, bars, now, 'F1'))
+
+                # 用端点区间 (起, 止]，不把等待确认期间的行情计入该段。
+                idx = {bar['dt']: i for i, bar in enumerate(bars)}
+                start, left = idx[moves[7].start_dt], idx[moves[7].end_dt]
+                right, stop = idx[moves[11].start_dt], idx[moves[end].end_dt]
+                dif, dea, hist = chan.macd_series(bars)
+                zero = min(max(abs(dif[i]), abs(dea[i])) / bars[i]['close']
+                           for i in range(left, right+1))
+                self.assertLessEqual(zero, 0.005)
+                reference = _positive_area(hist[start+1:left+1], 1)
+                leave = _positive_area(hist[right+1:stop+1], 1)
+                self.assertAlmostEqual(reference, 2.0685847, places=6)
+                self.assertAlmostEqual(leave, area, places=6)
+                self.assertEqual(0 < leave < reference, end < 13)
+
     def test_source_whole_automatic_type_is_open_with_three_sell_candidates(self):
         def forbidden(x,y):raise AssertionError('开放候选不评估力度')
         for contract in ('current','fixed'):
