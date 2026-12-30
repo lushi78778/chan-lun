@@ -280,6 +280,21 @@ class TestFindXD(unittest.TestCase):
             bis.append(BI(d, fx_a, fx_b, si, ei))
         return bis
 
+    def test_lesson81_gap_figures(self):
+        """课81图一、图二按相对高低构造，5与7等高时第二序列包含。"""
+        from chan.xd import find_xds
+        for seven in (8, 9, 9.5):
+            points = [0, 4, 1, 10, 6, 9, 5, seven, 6, 11]
+            for prices in (points, [12-p for p in points]):
+                bis = self.mk_bis([("up" if a < b else "down", a, b, i*4, (i+1)*4)
+                                   for i, (a, b) in enumerate(zip(prices, prices[1:]))])
+                self.assertFalse(any(x.complete for x in find_xds(bis[:-1])))
+                xds = find_xds(bis)
+                expected = [(12, True), (24, True), (36, False)] if seven < 9 else [(36, False)]
+                self.assertEqual([(x.end_index, x.complete) for x in xds], expected)
+                if seven < 9:
+                    self.assertEqual((xds[0].mode, xds[0].evidence_end_index), (2, 36))
+
     def test_case1_no_gap(self):
         """第一种情况(无缺口): up 线段结束于特征序列顶分型高点"""
         from chan.xd import find_xds

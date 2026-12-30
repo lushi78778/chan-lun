@@ -144,6 +144,36 @@ class TestRealXdF1(unittest.TestCase):
         self.assertEqual(actual, dict((key, frozen[key]) for key in actual),
                          context)
 
+    def test_81_gap_reversal_with_given_december_anchor(self):
+        """课67、78、81：同一起点下，第二序列完成前不能用较低顶提前确认。"""
+        case = next(c for c in load_labels()['cases'] if c['id'].startswith('512880-'))
+        rows = raw_bars(case)
+        premise = dict(basis='given_recent', anchor=(0, 'up', 0.695), available_bi=0)
+        for gap, count, evidence, arrival in (
+                (3, 200, '2019-07-22', '2019-07-30'),
+                (None, 179, '2019-06-24', '2019-07-01')):
+            self.assertEqual(str(rows[count-1]['dt'])[:10], arrival)
+            for n in range(1, count+1):
+                fixed = chan.chan_fx_bi(rows[:n], min_k_gap=gap)[2][6:-1]
+                if len(fixed) < 3:
+                    continue
+                self.assertEqual(str(fixed[0].start_dt)[:10], '2018-12-26')
+                xs = chan.find_xds(fixed, origin_premise=premise)
+                if n < count:
+                    self.assertFalse(any(x.complete for x in xs), (gap, n))
+                    continue
+                x = xs[0]
+                self.assertTrue(x.complete)
+                self.assertEqual((x.mode, str(x.end_dt)[:10], str(x.evidence_dt)[:10]),
+                                 (2, '2019-03-07', evidence))
+                self.assertLess(fixed[1].high, fixed[3].low)
+                if gap is None:
+                    # 第二序列前两元素向下合并，第三个仍被包含，之后才有底分型。
+                    self.assertEqual([(round(b.low*1000), round(b.high*1000))
+                                      for b in fixed[4:15:2]],
+                                     [(1003, 1099), (977, 1153), (1032, 1096),
+                                      (895, 930), (887, 933), (901, 1017)])
+
     def test_pan_bc_turns_stay_with_one_center(self):
         """课53、61：按既有106笔核对进入、内部、离开和跨中枢误配。"""
         # 仅作算法回归，不把这些笔级候选追加为独立理论标签。
