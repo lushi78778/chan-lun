@@ -98,6 +98,62 @@ F11 = [("up", 0.5, 1.2, 0, 1), ("down", 1.2, 0.8, 1, 2),
 class TestSameLevelDecompose(unittest.TestCase):
     """same_level_decompose: 课 38/39 同级别分解"""
 
+    def test_s3_one_minute_connection_is_not_a_single_parent(self):
+        """课35/38：从日线第11段起点切分，19项连续覆盖，不等于一个完成类型。"""
+        from chan import level_up, same_level_decompose
+
+        # S3 第830行，XD63起的98段。千分格，序号仅表示顺序。
+        prices = [
+            4602, 4655, 4648, 4679, 4633, 4663, 4626, 4651, 4645, 4733,
+            4720, 4896, 4865, 4921, 4894, 4906, 4860, 4901, 4873, 4900,
+            4858, 4884, 4863, 4972, 4961, 4979, 4943, 5168, 5130, 5238,
+            5220, 5427, 5340, 5396, 5368, 5405, 5358, 5379, 5340, 5487,
+            5466, 5506, 5408, 5496, 5400, 5547, 5444, 5473, 5223, 5301,
+            5275, 5288, 5250, 5334, 5271, 5287, 5236, 5286, 5240, 5275,
+            5242, 5265, 5248, 5371, 5316, 5374, 5358, 5450, 5415, 5433,
+            5397, 5545, 5527, 5586, 5471, 5501, 5341, 5373, 5288, 5353,
+            5335, 5384, 5295, 5343, 5318, 5343, 5274, 5350, 5340, 5354,
+            5302, 5421, 5394, 5419, 5387, 5421, 5386, 5401, 5224]
+        xs = mk_xds([('up' if a < b else 'down', a, b, i, i+1)
+                     for i, (a, b) in enumerate(zip(prices, prices[1:]))])
+        for x in xs:
+            x.complete = True
+        # 线段内部极值可能超出首尾。
+        for i, low, high in ((6, 4626, 4652), (25, 4932, 4979), (33, 5365, 5396),
+                             (41, 5405, 5506), (55, 5221, 5287), (75, 5341, 5514),
+                             (80, 5333, 5384)):
+            xs[i].dd, xs[i].gg = low, high
+        ends = [2, 5, 12, 15, 18, 21, 24, 28, 32, 35, 41, 44, 50, 53, 56, 59, 65, 68, 72]
+        for n in range(73, 99):
+            done = [t for t in same_level_decompose(xs[:n]) if t.complete]
+            want = ends[:-1] if n == 73 else ends
+            self.assertEqual([(t.seg_start, t.seg_end) for t in done[:19]],
+                             list(zip([0]+[e+1 for e in want[:-1]], want)))
+        self.assertEqual([(t.start_dt, t.end_dt) for t in level_up(done) if t.complete],
+                         [('d0', 'd51'), ('d51', 'd79')])
+
+    def test_s3_five_minute_local_pair_cannot_replace_fixed_prefix(self):
+        """课38：末六段可从局部起点拆成两盘整，整段按固定起点不能硬拼。"""
+        from chan import same_level_decompose
+
+        # 日线第12段覆盖全源XD63..77，另留78、79作后续证据。
+        prices = [5586, 5471, 5514, 5288, 5384, 5274, 5421, 5387, 5418,
+                  5225, 5306, 5275, 5296, 5283, 5393, 5231, 5430, 5360]
+        xs = mk_xds([('up' if a < b else 'down', a, b, i, i+1)
+                     for i, (a, b) in enumerate(zip(prices, prices[1:]))])
+        for x in xs:
+            x.complete = True
+        self.assertEqual([(x.seg_start, x.seg_end) for x in same_level_decompose(xs)],
+                         [(0, 7), (8, 10), (11, 13), (14, 16)])
+        # 最后六段共享同一正宽交集；从第九下标重新起算才得到这对盘整。
+        self.assertEqual((max(x.low for x in xs[9:15]), min(x.high for x in xs[9:15])),
+                         (5283, 5296))
+        for n in (15, 16, 17):
+            first, second = same_level_decompose(xs[9:n])[:2]
+            self.assertEqual((first.kind, second.kind), ('consolidation', 'consolidation'))
+            self.assertEqual((first.complete, second.complete), (True, n >= 16))
+            self.assertEqual((first.centers, second.centers), ([(5275, 5296)], [(5283, 5296)]))
+
     def test_empty(self):
         from chan.decompose import same_level_decompose
         self.assertEqual(same_level_decompose([]), [])
