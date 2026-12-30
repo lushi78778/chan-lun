@@ -4798,6 +4798,84 @@ class TestConditionedOriginRawContracts(unittest.TestCase):
                 case,units,a,rows,_ = expanded_suffix_input(key,contract)
                 self._check_conditional_clock(case,units,rows,a['seed'],contract,a['f1'])
 
+    def _check_visible_centers(self, done, units, spans, key):
+        # 课20原始三段交集。内部极值超出端点时，不能略去中间一段。
+        visible = [(i, size) for i, size in spans if i+3 <= len(done)]
+        centers = chan.find_zs(done)
+        self.assertEqual(len(centers), len(visible), key)
+        for z, (start, size) in zip(centers, visible):
+            triple = units[start:start+3]
+            same = units[start:start+size:2]
+            self.assertEqual((z.start_dt, z.end_dt, z.xd_count),
+                             (date(triple[0]['start_dt']), date(same[-1]['end_dt']), 2*len(same)-1), key)
+            self.assertEqual(tuple(round(v*1000) for v in (z.zd, z.zg, z.dd, z.gg)),
+                             (max(u['low_ticks'] for u in triple), min(u['high_ticks'] for u in triple),
+                              min(u['low_ticks'] for u in same), max(u['high_ticks'] for u in same)), key)
+
+    def test_default_fixed_centers_strict_and_points(self):
+        """课17/20/24/29。整窗默认分段，按去末笔证书的确认批次检查下游。"""
+        # 同级中枢的首段与跨度，F1 完成状态，严格候选所在的完成段数。
+        cases = (
+            (m1_source_consumers_input, [(0, 5), (6, 5), (11, 9), (20, 13)],
+             [('down', True), ('consolidation', False)], {11, 12, 13, 15, 17, 19}),
+            (m2_source_consumers_input, [(0, 3), (3, 3), (7, 7), (14, 11), (25, 5), (30, 7)],
+             [('down', True), ('down', True), ('consolidation', False)], {11, 13, 15, 16}),
+            (s3_source_consumers_input, [(0, 7), (8, 3)], [('up', False)], {12, 13, 14}),
+            (None, [(0, 5), (6, 3), (10, 5), (16, 5), (23, 7), (31, 5), (36, 3)],
+             [('down', True), ('consolidation', True), ('incomplete', False)],
+             {11, 20, 22, 23, 25}),
+        )
+        for source, spans, types, candidates in cases:
+            if source is None:
+                case, units = gap_revision_input(M3_Y1_JOINED_ROLE_AUDIT)
+                rows = m3_xd_rows(case)
+                contexts = []
+            else:
+                case, units, audit, *inputs, expected, contexts = source('fixed')
+                rows = inputs[0] if inputs else m3_xd_rows(case)
+            gates = {u['confirmed_raw_count'] for u in units}
+            counts = gates | {n-1 for n in gates} | {len(rows)}
+            for n in sorted(counts):
+                now = rows[n-1]['available_dt']
+                pens = chan.chan_fx_bi(rows[:n], standard='106')[2][:-1]
+                done = [x for x in chan.find_xds(pens) if x.complete]
+                visible = [u for u in units if u['confirmed_raw_count'] <= n]
+                key = (case['id'], n)
+                self.assertEqual(len(done), len(visible), key)
+                self._check_visible_centers(done, visible, spans, key)
+                moves = []
+                for i, (x, u) in enumerate(zip(done, visible)):
+                    uid, level = (expected[i].move_id, expected[i].level) if source else (str(i), 'XD')
+                    moves.append(chan.ConfirmedMove(uid, level, x.direction, x.start_dt, x.end_dt,
+                                 x.start_value, x.end_value, x.low, x.high,
+                                 rows[u['confirmed_raw_count']-1]['available_dt']))
+                if source:
+                    self.assertEqual(moves, list(expected[:len(moves)]), key)
+                    active = [c for c in contexts if c.center.confirmed_dt <= now]
+                    points = chan.find_third_points(moves, active, now)
+                    wanted = []
+                    for name, at in audit['point_raw']['fixed'].items():
+                        if at is not None and at <= n:
+                            kind, leave, pull, price, _ = audit['points'][name]
+                            wanted.append((kind, moves[leave].move_id, moves[pull].move_id,
+                                           price, rows[at-1]['available_dt']))
+                    self.assertCountEqual([(p.kind, p.leave_move_id, p.pull_move_id,
+                                            round(p.price*1000), p.confirmed_dt) for p in points],
+                                          wanted, key)
+                scan = chan.scan_strict_divergence(moves, now, 'F1')
+                side = 'sell1' if source is s3_source_consumers_input else 'buy1'
+                self.assertEqual([(r.kind, r.status, r.reason) for r in scan.results],
+                                 [(side, 'candidate', 'trend_open')] if len(done) in candidates else [], key)
+                if scan.results and side == 'sell1':
+                    result = scan.results[0]
+                    self.assertEqual(result.center_range, (4.602, 4.642))
+                    self.assertEqual(result.reference_ids, (moves[7].move_id,))
+                    self.assertEqual(result.leave_ids, tuple(m.move_id for m in moves[11:]))
+                chain = chan.analyze_point_chain(moves, rows[:n], now, 'F1')
+                self.assertFalse(chain.first_points or chain.second_points or chain.third_points, key)
+
+            self.assertEqual([(t.kind, t.complete) for t in chan.level_up(done)], types, key)
+
     def test_default_inherits_visible_predecessor(self):
         """课78：整窗既有前段的实际证明约束后段，不重设图外起点。"""
         for source in (m1_source_bridge_input, m2_source_bridge_input, s3_source_bridge_input):
