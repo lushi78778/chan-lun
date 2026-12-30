@@ -215,7 +215,7 @@ docstring 与模块测试。
 | 产生者 | 载体 | 值域 |
 |---|---|---|
 | `scan_first_points` | `exclusions` 每项 `(move_id, 原因码)` | `not_trend` / `no_comparable_center_tail` / `no_directional_compare_legs` / `center_waves_overlap` / `no_new_extreme` / `internal_extreme_time_unknown` / `waiting_price_evidence` / `area_not_positive_and_weaker` / `no_zero_axis_pull` / `zero_width_center` |
-| `scan_strict_divergence` | `skipped` 每项 `(move_id, 原因码)`；`results[].reason` | skipped：`not_trend` / `no_matching_decomposition` / 完成项评估原因；result reason：`force_missing` / `force_unavailable`（证据不足）/ `force_not_declining`（否决）/ `force_decline`（成立）/ `trend_open`（开放尾部）等 |
+| `scan_strict_divergence` | `skipped` 每项 `(move_id, 原因码)`；`results[].reason` | skipped：`not_trend` / `no_matching_decomposition` / 完成项评估原因；result reason：`force_missing` / `force_unavailable`（证据不足）/ `force_not_declining`（否决）/ `force_decline`（成立）/ `trend_open`（开放尾部）/ `open_force_exceeded`（开放段力度超过对照）等 |
 | `strict_nested_chain` | `levels[].status` | `bc` / `no_new_extreme` / `force_not_declining` / `force_missing` / `force_unavailable` / `no_sub_center` / `no_compare_legs` / `not_covered` |
 | `nested_bc` | `levels[].reason` | `REASON_*` 六常量 |
 | `ma_point_state`（1.1.0） | `reasons` 有序元组，序列化为列表 | `no_visible_bars` / `ma_unavailable` / `reference_missing` / `kiss_missing` 为缺证据；`kiss_not_continuation` / `kiss_count_below_two` / `area_closed` / `price_not_trending` / `average_not_weaker` / `stretch_not_shortening` 表示本组合相应条件不满足，不判精确理论点位不存在 |
@@ -253,6 +253,12 @@ docstring 与模块测试。
 取整，也不增加量比门槛容差。贴近实际量比的自定义上限可能得到
 修正后的不同候选，升级须固定输入/参数逐前缀比较（见迁移指南）。
 
+`scan_strict_divergence` 的仅关键字参数 `monotonic_force=False` 保持
+默认开放尾部不调用力度方法。设为 True 须同时提供固定对照、离开段
+累计不减的力度函数及方法名。开放段严格超过对照段时返回
+`rejected/open_force_exceeded`，`conditions` 中 `trend` 仍为 None，
+`force` 为 False。其余开放候选的 `force` 为 None。已完成走势判定不变。
+
 严格扫描/区间套链的 `force_fn` 返回值须为两项有序有限实数（在 float 可
 表示范围，合法值保留原类型/符号）；非法数值、容器或项数抛 `ValueError`。
 方法返回 `None` 表示不可用，方法执行异常原样传播，不混作结构否决或缺证据。
@@ -265,8 +271,8 @@ docstring 与模块测试。
 - 排除清单（`exclusions`/`skipped`）：未输出该类候选/结果的首个原因，
   可含问题不适用、构造不足、证据未到达或当前筛选未通过，不能统一解读
   为严格接口的 `rejected`。`completed_types` 仅计已完成类型，独立保留。
-- 开放尾部（`open_tail=True`、`STRICT_CANDIDATE`）随前缀演进，
-  可被后续数据否决，不是确认。
+- `open_tail=True` 仅表示走势未完成。比较结果可为候选或已被单调力度
+  否决，也可能因结构不足进入 `skipped`。
 - 均线力度（1.0.2 修正）：前导暖机之后的缺值不是相交证据，
   `ma_areas` 保留未封闭尾段，`avg_strength_state` 返回 `None`。
   缺口前实际相交确认的历史候选保留；与 1.0.1 的差异见 CHANGELOG。

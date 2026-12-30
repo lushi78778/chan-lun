@@ -45,9 +45,8 @@ first.py只比末中枢波动); 不设比较段方向排除, c末单元为回抽
     candidate           结构未闭合(开放尾部趋势), 登记当前依据
                         (课61"先假设进入背驰段"); 同一尾部起点
                         使用同一身份, 尾部完成后该身份落为最终
-                        语义; 不评估力度(开放段力度单调性依
-                        赖度量定义, 课61"力度大于比较段即不
-                        成立"由力度方法自身语义处理);
+                        语义; 默认不评估力度。显式启用单调力度
+                        时, 超过对照段即转为rejected(课61);
     confirmed           结构闭合+注入力度方法支持(c段力度严格
                         弱于b段); 力度方法保留自身身份与局限,
                         不冒充理论证明(课24口径);
@@ -353,7 +352,7 @@ def _evaluate_open_tail(move, spans, prefix):
 
 
 def scan_strict_divergence(units, as_of, level, force_fn=None,
-                           force_method=None):
+                           force_method=None, *, monotonic_force=False):
     """已确认次级类型上的严格趋势背驰结构扫描(四类返回语义)。
 
     units与confirm_level_up同契约: 同标的/价格坐标、同级、时间
@@ -368,10 +367,16 @@ def scan_strict_divergence(units, as_of, level, force_fn=None,
     未注入为insufficient_evidence, 条件否决时rejected并保留
     首个否决条件), 开放尾部两个及以上严格分离中枢且离开段已
     开始时登记candidate/trend_open(同一尾部起点同一身份, 随
-    前缀演进, 完成后该身份落为最终语义; 不评估力度)。盘整完成
+    前缀演进, 完成后该身份落为最终语义; 默认不评估开放段力度)。
+    monotonic_force=True 表示调用方保证同一对照段力度固定、同一起点
+    离开段的力度随已确认单元追加不减。课61: 严格超过时立即返回
+    rejected/open_force_exceeded, 否定当前比较。相等、较小或方法
+    暂不可用时仍为候选, 不提前确认。重新划分比较段时重新评估。盘整完成
     项与不满足两分离中枢的尾部记入skipped。确认不早于最后证据;
     未来身份/价格不读取。复杂度O(n^2)最坏, 无跨调用缓存。
     """
+    if not isinstance(monotonic_force, bool) or (monotonic_force and not callable(force_fn)):
+        raise ValueError('monotonic_force须为布尔值，启用时须提供force_fn')
     if force_fn is not None and not (isinstance(force_method, str)
                                      and force_method):
         raise ValueError('注入force_fn时必须以force_method声明方法身份')
@@ -418,16 +423,25 @@ def scan_strict_divergence(units, as_of, level, force_fn=None,
                 skipped.append((tail_id, outcome[1]))
             else:
                 _, reason, conditions, reference, leave, center_range, direction = outcome
+                status = STRICT_CANDIDATE
+                ref_force = leave_force = None
+                if monotonic_force:
+                    pair = _force_pair(force_fn, reference, leave)
+                    if pair is not None:
+                        ref_force, leave_force = pair
+                        if leave_force > ref_force:
+                            status, reason = STRICT_REJECTED, 'open_force_exceeded'
+                    conditions.append(('force', False if status == STRICT_REJECTED else None))
                 results.append(StrictDivergence(
                     _identity([level, visible[tail_move.seg_start].move_id,
                                 'strict1']),
                     'sell1' if direction == 'up' else 'buy1', level,
-                    STRICT_CANDIDATE, reason, tail_id,
+                    status, reason, tail_id,
                     _identity([level, visible[tail_spans[-1][0]].move_id]),
                     center_range,
                     tuple(u.move_id for u in reference),
                     tuple(u.move_id for u in leave),
-                    None, None, None,
+                    force_method if monotonic_force else None, ref_force, leave_force,
                     tuple(conditions), visible[-1].confirmed_dt,
                     leave[-1].end_dt, _price(leave[-1].end_price)))
     return StrictScan(tuple(results), tuple(skipped), len(completed), open_tail)

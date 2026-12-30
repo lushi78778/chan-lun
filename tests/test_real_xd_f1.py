@@ -6132,6 +6132,19 @@ class TestS3SourceBridge(unittest.TestCase):
                 self.assertAlmostEqual(leave, area, places=6)
                 self.assertEqual(0 < leave < reference, end < 13)
 
+                def red_area(before, after):
+                    def total(leg):
+                        return _positive_area(hist[idx[leg[0].start_dt]+1:idx[leg[-1].end_dt]+1], 1)
+                    return total(before), total(after)
+
+                checked, = chan.scan_strict_divergence(
+                    moves, now, 'F1', red_area, 'macd_red_area', monotonic_force=True).results
+                self.assertEqual(checked.divergence_id, result.divergence_id)
+                self.assertEqual((checked.force_reference, checked.force_leave), (reference, leave))
+                self.assertEqual((checked.status, checked.reason),
+                                 ('rejected', 'open_force_exceeded') if end == 13
+                                 else ('candidate', 'trend_open'))
+
     def test_source_whole_automatic_type_is_open_with_three_sell_candidates(self):
         def forbidden(x,y):raise AssertionError('开放候选不评估力度')
         for contract in ('current','fixed'):

@@ -34,9 +34,14 @@
 课61允许先假设进入背驰段，力度超过前段时须否定该假设。前两次面积
 较小仍不能提前确认。第三次按上述固定起点及红柱口径，力度减弱假设
 已不成立。面积只算至表中端点，未将等待确认的行情并入，也未回写
-早期结果。严格扫描对未完成趋势不调用力度函数，故保留结构候选
+早期结果。默认扫描对未完成趋势不调用力度函数，故保留结构候选
 `trend_open`，不代表 MACD 支持背驰。三次均无自动一卖。
-回归见 `TestS3SourceBridge.test_s3_open_sell_candidate_macd_evidence`。
+另以相同可见行情注入同向红柱面积并启用 `monotonic_force=True`。
+前两次保留候选，含末笔第1344行、去末笔第1349行分别首次在完成线段
+输入上得到 `rejected/open_force_exceeded`。只按完成单元更新，不回填
+到第13段端点或段内某根日线。原观察身份保持。镜像几何另验等值等待、
+超过否决与完成后冻结。回归见 `TestStrictCandidateLifecycle` 和
+`TestS3SourceBridge.test_s3_open_sell_candidate_macd_evidence`。
 
 ## 课78修正对中枢、严格趋势和买卖点的影响（1.3.0 开发中）
 

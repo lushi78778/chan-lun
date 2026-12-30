@@ -147,6 +147,43 @@ class TestStrictDivergenceSemantics(unittest.TestCase):
 
 
 class TestStrictCandidateLifecycle(unittest.TestCase):
+    def test_lesson61_open_force_rejection_is_prefix_local(self):
+        """固定对照，逐段累计。等值不提前否决，超过即撤销，不改写旧快照。"""
+        for prices in (PRICES, [200-p for p in PRICES]):
+            units, _ = sample(prices)
+
+            def measure(reference, leave):
+                self.assertEqual([u.move_id for u in reference], ['u8'])
+                return 2, len(leave)
+
+            observed = []
+            for i in (12, 13, 14, 15):
+                now = units[i].confirmed_dt
+                scan = scan_strict_divergence(units, now, 'main', measure, 'count',
+                                              monotonic_force=True)
+                self.assertEqual(scan, scan_strict_divergence(
+                    units[:i+1], now, 'main', measure, 'count', monotonic_force=True))
+                result, = scan.results
+                observed.append(result)
+                self.assertEqual(result.confirmed_dt, now)
+                self.assertEqual(result.force_method, 'count')
+                self.assertEqual(result.force_leave, min(i-11, 3))
+                self.assertIs(dict(result.conditions)['force'], None if i < 14 else False)
+            self.assertEqual(len({r.divergence_id for r in observed}), 1)
+            self.assertEqual([(r.status, r.reason) for r in observed], [
+                ('candidate', 'trend_open'), ('candidate', 'trend_open'),
+                ('rejected', 'open_force_exceeded'), ('rejected', 'force_not_declining')])
+
+    def test_open_force_requires_explicit_valid_evidence(self):
+        units, _ = sample()
+        args = (units, units[12].confirmed_dt, 'main')
+        for flag, fn in ((True, None), (1, travel_force), (True, lambda a, b: (1, float('nan')))):
+            with self.assertRaises(ValueError):
+                scan_strict_divergence(*args, force_fn=fn, force_method='test', monotonic_force=flag)
+        r, = scan_strict_divergence(*args, force_fn=lambda a, b: None, force_method='test',
+                                    monotonic_force=True).results
+        self.assertEqual((r.status, r.force_leave, dict(r.conditions)['force']), ('candidate', None, None))
+
     def test_candidate_to_final_identity_continuity(self):
         """课61先假设进入背驰段: 候选与最终语义同一身份, 完成后冻结。"""
         units, now = sample()
