@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# 严格趋势冻结表按旧线段口径复现，实际到达回放单独核对新分界。
 """课17/20/29/33/67/71/106: R2 0.9.6 完成严格趋势5m粒度真实标注。
 
 预期由原始5m行情、独立整数人工表经独立编译器冻结, 测试只读取
@@ -103,7 +104,7 @@ def library_units(case):
     bars = raw_bars(case)
     _, _, bis = chan.chan_fx_bi(bars, standard=case['standard'])
     fixed = bis[:-1]
-    return [xd for xd in chan.find_xds(fixed) if xd.complete]
+    return [xd for xd in chan.find_xds(fixed, legacy_gap=True) if xd.complete]
 
 
 def unit_counts(case):
@@ -204,7 +205,7 @@ class TestRealStrictTrend5m(unittest.TestCase):
             fixed = bis[:-1]
             counts = foundation['bis_confirmed_raw_count']
             self.assertEqual(len(fixed), len(counts), case['id'])
-            xds = [xd for xd in chan.find_xds(fixed) if xd.complete]
+            xds = [xd for xd in chan.find_xds(fixed, legacy_gap=True) if xd.complete]
             self.assertEqual(len(xds), len(case['units']), case['id'])
             self.assertEqual(
                 [xd_unit_record(xd, fixed, unit['confirmed_raw_count'], rows)
@@ -239,7 +240,7 @@ class TestRealStrictTrend5m(unittest.TestCase):
                 for i in range(len(fixed)):
                     bi_seen.setdefault(i, count)
                 if len(fixed) != computed:
-                    xds = [xd for xd in chan.find_xds(fixed) if xd.complete]
+                    xds = [xd for xd in chan.find_xds(fixed, legacy_gap=True) if xd.complete]
                     visible = [event for event in events
                                if event[3] < len(fixed)]
                     self.assertEqual(xd_events(xds, fixed), visible,
@@ -406,7 +407,7 @@ class TestRealStrictTrend5m(unittest.TestCase):
                                 if unit['confirmed_raw_count'] <= stop])
                 stable = baseline.bis[:-1]
                 self.assertEqual(
-                    len([xd for xd in chan.find_xds(stable)
+                    len([xd for xd in chan.find_xds(stable, legacy_gap=True)
                          if xd.complete]), expected, (case['id'], stop))
 
     def test_close_arrival_and_delayed_confirmation_use_actual_replay_entrypoints(self):
@@ -443,7 +444,7 @@ class TestRealStrictTrend5m(unittest.TestCase):
             current = chan.analyze_available(rows, now, bi_standard=standard)
             stable = current.bis[:-1]
             self.assertEqual(
-                len([xd for xd in chan.find_xds(stable) if xd.complete]),
+                len([xd for xd in chan.find_xds(stable, legacy_gap=True) if xd.complete]),
                 len(case['units']), case['id'])
             delayed = now + timedelta(days=1)
             late_rows = [dict(row) for row in rows[:count]]
@@ -455,6 +456,15 @@ class TestRealStrictTrend5m(unittest.TestCase):
                                   timedelta(minutes=1),
                                   high=float('inf'), low=-999,
                                   close=float('nan'), volume=1))
+            # Y1：默认起点只替换受课71选向影响的52..76，不借用给定起点的头尾。
+            from test_real_xd_f1 import M3_Y1_JOINED_ROLE_AUDIT, gap_revision_input
+            self.assertEqual(case['id'], M3_Y1_JOINED_ROLE_AUDIT['id'])
+            _, revised = gap_revision_input(M3_Y1_JOINED_ROLE_AUDIT)
+            old = case['units']
+            self.assertEqual((old[7]['start_dt'], old[7]['end_dt']),
+                             (revised[7]['start_dt'], revised[9]['end_dt']))
+            units = old[:7] + revised[7:10] + old[8:]
+            counts = [unit['confirmed_raw_count'] for unit in units]
             observations = sorted(set(
                 [rows[value - 1]['available_dt']
                  for value in sorted(set(counts)) if value < count] +
@@ -472,7 +482,7 @@ class TestRealStrictTrend5m(unittest.TestCase):
                 (identity(unit),
                  delayed if unit['confirmed_raw_count'] == count else
                  rows[unit['confirmed_raw_count'] - 1]['available_dt'])
-                for unit in case['units'])
+                for unit in units)
             seen = {}
             for snapshot in chan.replay_available(late_rows, observations,
                                                   bi_standard=standard):

@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# 冻结表按旧线段缺口口径回放，修订分界另与独立证据对照。
 """课20/21/101: R2 0.9.5 三类买卖点真实正反例标注。
 
 预期由原始行情、独立整数人工表经独立编译器冻结, 测试只读取标签,
@@ -119,7 +120,7 @@ def library_units(case):
     fixed = bis[:-1]
     if case['level'] == 'bi':
         return fixed
-    return [xd for xd in chan.find_xds(fixed) if xd.complete]
+    return [xd for xd in chan.find_xds(fixed, legacy_gap=True) if xd.complete]
 
 
 def unit_counts(case):
@@ -262,7 +263,7 @@ class TestRealThirdPoint(unittest.TestCase):
                      for i, bi in enumerate(fixed)],
                     case['units'], case['id'])
             else:
-                xds = [xd for xd in chan.find_xds(fixed) if xd.complete]
+                xds = [xd for xd in chan.find_xds(fixed, legacy_gap=True) if xd.complete]
                 self.assertEqual(xd_events(xds, fixed),
                                  case['foundation']['xd_events'], case['id'])
                 self.assertEqual(
@@ -295,7 +296,7 @@ class TestRealThirdPoint(unittest.TestCase):
                 for i in range(len(fixed)):
                     bi_seen.setdefault(i, count)
                 if case['level'] == 'xd' and len(fixed) != computed:
-                    xds = [xd for xd in chan.find_xds(fixed) if xd.complete]
+                    xds = [xd for xd in chan.find_xds(fixed, legacy_gap=True) if xd.complete]
                     visible = [event for event in events
                                if event[3] < len(fixed)]
                     self.assertEqual(xd_events(xds, fixed), visible,
@@ -475,7 +476,7 @@ class TestRealThirdPoint(unittest.TestCase):
                 else:
                     stable = baseline.bis[:-1]
                     self.assertEqual(
-                        len([xd for xd in chan.find_xds(stable)
+                        len([xd for xd in chan.find_xds(stable, legacy_gap=True)
                              if xd.complete]), expected, (case['id'], stop))
             for name in ('A', 'B'):
                 for entry in case['attempts'][name]:

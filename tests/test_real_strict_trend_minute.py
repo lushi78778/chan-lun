@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# 冻结表按旧线段缺口口径回放，修订分界另与独立证据对照。
 """课17/20/29/33/67/71/106: R2 0.9.4 完成严格趋势分钟粒度真实标注。
 
 预期由原始60m行情、独立整数人工表经独立编译器冻结, 测试只读取
@@ -115,7 +116,7 @@ def library_units(case):
     fixed = bis[:-1]
     if case['level'] == 'bi':
         return fixed
-    return [xd for xd in chan.find_xds(fixed) if xd.complete]
+    return [xd for xd in chan.find_xds(fixed, legacy_gap=True) if xd.complete]
 
 
 def unit_counts(case):
@@ -223,7 +224,7 @@ class TestRealStrictTrendMinute(unittest.TestCase):
                      for i, bi in enumerate(fixed)],
                     case['units'], case['id'])
             else:
-                xds = [xd for xd in chan.find_xds(fixed) if xd.complete]
+                xds = [xd for xd in chan.find_xds(fixed, legacy_gap=True) if xd.complete]
                 self.assertEqual(len(xds), len(case['units']), case['id'])
                 self.assertEqual(
                     [xd_unit_record(xd, fixed, unit['confirmed_raw_count'],
@@ -259,7 +260,7 @@ class TestRealStrictTrendMinute(unittest.TestCase):
                 for i in range(len(fixed)):
                     bi_seen.setdefault(i, count)
                 if case['level'] == 'xd' and len(fixed) != computed:
-                    xds = [xd for xd in chan.find_xds(fixed) if xd.complete]
+                    xds = [xd for xd in chan.find_xds(fixed, legacy_gap=True) if xd.complete]
                     visible = [event for event in events
                                if event[3] < len(fixed)]
                     self.assertEqual(xd_events(xds, fixed), visible,
@@ -435,7 +436,7 @@ class TestRealStrictTrendMinute(unittest.TestCase):
                 else:
                     stable = baseline.bis[:-1]
                     self.assertEqual(
-                        len([xd for xd in chan.find_xds(stable)
+                        len([xd for xd in chan.find_xds(stable, legacy_gap=True)
                              if xd.complete]), expected, (case['id'], stop))
 
     def test_close_arrival_and_delayed_confirmation_use_actual_replay_entrypoints(self):
@@ -476,7 +477,7 @@ class TestRealStrictTrendMinute(unittest.TestCase):
             else:
                 stable = current.bis[:-1]
                 self.assertEqual(
-                    len([xd for xd in chan.find_xds(stable) if xd.complete]),
+                    len([xd for xd in chan.find_xds(stable, legacy_gap=True) if xd.complete]),
                     len(case['units']), case['id'])
             delayed = now + timedelta(days=1)
             late_rows = [dict(row) for row in rows[:count]]
@@ -488,6 +489,15 @@ class TestRealStrictTrendMinute(unittest.TestCase):
                                   timedelta(minutes=1),
                                   high=float('inf'), low=-999,
                                   close=float('nan'), volume=1))
+            # 实际到达回放使用 X1 独立修订表，旧严格趋势角色仅验证历史合同。
+            units = case['units']
+            if kind == 'xd':
+                from test_real_xd_f1 import M3_GAP_REVISION_AUDIT, gap_revision_input
+                audit = M3_GAP_REVISION_AUDIT['X1']
+                self.assertEqual(case['id'], audit['id'])
+                _, units = gap_revision_input(audit)
+                counts = [unit['confirmed_raw_count'] for unit in units]
+                self.assertEqual(counts[-1], count)
             observations = sorted(set(
                 [rows[value - 1]['available_dt']
                  for value in sorted(set(counts)) if value < count] +
@@ -511,7 +521,7 @@ class TestRealStrictTrendMinute(unittest.TestCase):
                 (identity(unit),
                  delayed if unit['confirmed_raw_count'] == count else
                  rows[unit['confirmed_raw_count'] - 1]['available_dt'])
-                for unit in case['units'])
+                for unit in units)
             seen = {}
             for snapshot in chan.replay_available(late_rows, observations,
                                                   bi_standard=standard):

@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# 冻结表按旧线段缺口口径回放，修订分界另与独立证据对照。
 """课20/35/38/62/67/78/106: 完成XD路径F1的真实独立标注。
 
 预期由原始日线、人工包含/分型/笔和特征序列证明表独立冻结。
@@ -108,7 +109,7 @@ def expected_shape(record):
 def completed_units(bis):
     """后继笔固定前笔, 再识别XD; 不拿原始行情端点过滤代替回放。"""
     fixed = bis[:-1]
-    return fixed, [xd for xd in chan.find_xds(fixed) if xd.complete]
+    return fixed, [xd for xd in chan.find_xds(fixed, legacy_gap=True) if xd.complete]
 
 
 def completed_shapes(bis):
@@ -154,15 +155,20 @@ class TestRealXdF1(unittest.TestCase):
                 (None, 179, '2019-06-24', '2019-07-01')):
             self.assertEqual(str(rows[count-1]['dt'])[:10], arrival)
             for n in range(1, count+1):
-                fixed = chan.chan_fx_bi(rows[:n], min_k_gap=gap)[2][6:-1]
+                stable = chan.chan_fx_bi(rows[:n], min_k_gap=gap)[2][:-1]
+                fixed = stable[6:]
                 if len(fixed) < 3:
                     continue
                 self.assertEqual(str(fixed[0].start_dt)[:10], '2018-12-26')
                 xs = chan.find_xds(fixed, origin_premise=premise)
+                # 整窗默认路径也必须等待同一证据，不依赖手工传入近期起点。
+                whole = chan.find_xds(stable)
                 if n < count:
+                    self.assertFalse(any(x.complete for x in whole[2:]), (gap, n))
                     self.assertFalse(any(x.complete for x in xs), (gap, n))
                     continue
                 x = xs[0]
+                self.assertEqual(whole[2].to_dict(), x.to_dict())
                 self.assertTrue(x.complete)
                 self.assertEqual((x.mode, str(x.end_dt)[:10], str(x.evidence_dt)[:10]),
                                  (2, '2019-03-07', evidence))
@@ -436,8 +442,12 @@ class TestRealXdF1(unittest.TestCase):
                                                                      minutes=5),
                                   high=float('inf'), low=-999, close=float('nan'),
                                   volume=1))
-            proof_counts = sorted(set(unit['confirmed_raw_count']
-                                      for unit in path['units']))
+            # 实际回放入口使用新默认，G 的独立修订表另记第二序列确认时点。
+            units = path['units']
+            audit = M3_GAP_REVISION_AUDIT['G']
+            if case['id'] == audit['id']:
+                _, units = gap_revision_input(audit)
+            proof_counts = sorted(set(unit['confirmed_raw_count'] for unit in units))
             observations = sorted(set(
                 [rows[value - 1]['available_dt'] for value in proof_counts
                  if value < count] + [now, delayed - timedelta(microseconds=1),
@@ -447,7 +457,7 @@ class TestRealXdF1(unittest.TestCase):
                   unit['mode']),
                  delayed if unit['confirmed_raw_count'] == count else
                  rows[unit['confirmed_raw_count'] - 1]['available_dt'])
-                for unit in path['units'])
+                for unit in units)
             seen = {}
             for snapshot in chan.replay_available(
                     late_rows, observations, bi_standard='106'):
@@ -956,7 +966,27 @@ def gap_revision_time(case, count):
 
 
 class TestConditionalGapRevisionRecursion(unittest.TestCase):
-    """修订XD作为给定部件验收公开下游；raw→XD仍待算法和全组联合验收。"""
+    """独立修订表与原始行情回放分开核对。"""
+
+    def test_default_gap_events_and_publication(self):
+        """课67/78/81：原始行情至完成段，局部证明与前驱约束后的可见时间分开。"""
+        for key in ('G', 'X1'):
+            audit = M3_GAP_REVISION_AUDIT[key]
+            case, units = gap_revision_input(audit)
+            rows = m3_xd_rows(case)
+            counts = {len(rows)}
+            for u in units:
+                for clock in ('local_raw_count', 'confirmed_raw_count'):
+                    counts.update((u[clock]-1, u[clock]))
+            for count in sorted(counts):
+                fixed = chan.chan_fx_bi(rows[:count], standard='106')[2][:-1]
+                done = [x for x in chan.find_xds(fixed) if x.complete]
+                want = [u for u in units if u['confirmed_raw_count'] <= count]
+                self.assertEqual(len(done), len(want), (key, count))
+                for x, u in zip(done, want):
+                    self.assertEqual((x.start_dt, x.end_dt, x.mode, x.evidence_end_index),
+                                     (date(u['start_dt']), date(u['end_dt']), u['mode'],
+                                      fixed[u['proof_bi']].end_index), (key, count))
 
     def test_given_revision_batches_confirm_f1_without_rewriting_local_proofs(self):
         for key, audit in sorted(M3_GAP_REVISION_AUDIT.items()):
@@ -4768,6 +4798,27 @@ class TestConditionedOriginRawContracts(unittest.TestCase):
                 case,units,a,rows,_ = expanded_suffix_input(key,contract)
                 self._check_conditional_clock(case,units,rows,a['seed'],contract,a['f1'])
 
+    def test_default_m2_gap_then_first_pen_break(self):
+        """课67、71：父段缺口待证，后两段即使先选向也不能提前发布。"""
+        for contract in ('current', 'fixed'):
+            case, units, _ = m2_suffix_input(contract)
+            rows = m3_xd_rows(case)
+            target = units[23:27]
+            self.assertEqual([u['proof_bi'] for u in target], [197, 189, 194, 203])
+            counts = {u[k] for u in target for k in ('local_raw_count', 'confirmed_raw_count')}
+            for n in sorted(counts | {v-1 for v in counts}):
+                bis = chan.chan_fx_bi(rows[:n], standard='106')[2]
+                if contract == 'fixed':
+                    bis = bis[:-1]
+                done = [x for x in chan.find_xds(bis) if x.complete and
+                        x.start_index >= bis[175].start_index]
+                want = [u for u in target if u['confirmed_raw_count'] <= n]
+                self.assertEqual(len(done), len(want), (contract, n))
+                for x, u in zip(done, want):
+                    self.assertEqual((x.start_dt, x.end_dt, x.mode, x.evidence_end_index),
+                                     (date(u['start_dt']), date(u['end_dt']), u['mode'],
+                                      bis[u['proof_bi']].end_index), (contract, n))
+
     def test_given_m2_serial_publication_does_not_use_child_local_proof_early(self):
         for contract,limit in (('current',4848),('fixed',5586)):
             case,units,_ = m2_suffix_input(contract)
@@ -7501,6 +7552,8 @@ class TestCShortSource(unittest.TestCase):
             _,_,bs=chan.chan_fx_bi(rows[:count],standard='106')
             for contract,pens in (('current',bs),('fixed',bs[:-1])):
                 observations+=1;xs=[x for x in chan.find_xds(pens,origin_premise=dict(basis='given_recent',anchor=(0,'up',.831),available_bi=0)) if x.complete]
+                self.assertEqual([x.to_dict() for x in chan.find_xds(pens) if x.complete],
+                                 [x.to_dict() for x in xs], (count, contract))
                 expected=units if contract=='current' and count>=a['published']['current'][0] else [];self.assertEqual(len(xs),len(expected));widths[contract].add(len(xs));first[contract].extend([count]*(len(xs)-len(first[contract])));moves=[];shapes=[]
                 for i,(x,u) in enumerate(zip(xs,expected)):
                     shape=(x.direction,x.start_dt,x.end_dt,round(x.start_value*1000),round(x.end_value*1000),round(x.low*1000),round(x.high*1000),x.mode)

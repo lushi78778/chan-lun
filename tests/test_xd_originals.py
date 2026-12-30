@@ -356,6 +356,43 @@ class TestOriginalXD(unittest.TestCase):
                     previous=completed
                     for x in result:self.assertTrue(x.end_value>x.start_value if x.direction=='up' else x.end_value<x.start_value)
 
+    def test_first_pen_selects_direction_before_inclusion_filter(self):
+        """课71：第一反向笔3→9，先破9才选向，先破3则原段延伸。"""
+        for low, high, complete in ((3, 9, False), (3, 10, True), (2, 10, False)):
+            points = [12, 5, 10, 3, 9, low, high]
+            for values in (points, [20-v for v in points]):
+                bis = strokes(values)
+                self.assertFalse(find_xds(bis[:-1])[0].complete)
+                first = find_xds(bis)[0]
+                self.assertEqual(first.complete, complete)
+                if complete:
+                    self.assertEqual((first.end_index, first.mode, first.evidence_end_index),
+                                     (3, 1, 6))
+
+    def test_pending_gap_precedes_less_extreme_reversal(self):
+        """课67/78/81：顶底镜像。第七个端点不足以替换待证第三端点。"""
+        ticks = [695, 803, 760, 1185, 1003, 1099, 977, 1153,
+                 1032, 1096, 895, 930, 887, 933, 901, 1017]
+        for prices in (ticks, [2000-x for x in ticks]):
+            bis = strokes(prices)
+            for stop in range(3, 15):
+                self.assertFalse(any(x.complete for x in find_xds(bis[:stop])))
+            self.assertEqual([(x.end_index, x.mode, x.evidence_end_index)
+                              for x in find_xds(bis) if x.complete],
+                             [(3, 2, 15), (12, 1, 15)])
+            self.assertEqual(records(find_xds(bis[:10], legacy_gap=True))[0],
+                             [0, 7, 1, True])
+            # 第二序列未形成分型就越过原极值，撤销原假设，改判新转折。
+            changed = list(prices)
+            changed[7] = prices[3] + (1 if prices[3] > prices[0] else -1)
+            self.assertEqual(records(find_xds(strokes(changed)[:10]))[0],
+                             [0, 7, 1, True])
+        with self.assertRaises(ValueError):
+            find_xds(bis, legacy_gap=1)
+        with self.assertRaises(ValueError):
+            find_xds(bis, origin_premise=dict(basis='unknown', available_bi=None,
+                                              anchor=(0, 'down', 1305)), legacy_gap=True)
+
     def test_nonoverlapping_initial_triple_still_searches_a_later_seed(self):
         """无交集与有交集但待定不同；前者仍按既有规则略过起始残笔。"""
         for values in ((100,110,90,95,80),tuple(1000-v for v in (100,110,90,95,80))):

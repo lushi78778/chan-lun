@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# 冻结表按旧线段缺口口径回放，修订分界另与独立证据对照。
 """课20/21/101: R2 0.9.8 xd级触沿允许(margin=0)三类买卖点真实样本。
 
 预期由原始行情、独立整数人工表经独立编译器冻结, 测试只读取标签,
@@ -100,7 +101,7 @@ def library_units(case):
     bars = raw_bars(case)
     _, _, bis = chan.chan_fx_bi(bars, standard=case['standard'])
     fixed = bis[:-1]
-    return [xd for xd in chan.find_xds(fixed) if xd.complete]
+    return [xd for xd in chan.find_xds(fixed, legacy_gap=True) if xd.complete]
 
 
 def unit_counts(case):
@@ -212,7 +213,7 @@ class TestRealThirdPointXdMarginZero(unittest.TestCase):
                              case['id'])
             counts = unit_counts(case)
             rows = case['raw_rows']
-            xds = [xd for xd in chan.find_xds(fixed) if xd.complete]
+            xds = [xd for xd in chan.find_xds(fixed, legacy_gap=True) if xd.complete]
             self.assertEqual(xd_events(xds, fixed),
                              case['foundation']['xd_events'], case['id'])
             self.assertEqual(
@@ -245,7 +246,7 @@ class TestRealThirdPointXdMarginZero(unittest.TestCase):
                 for i in range(len(fixed)):
                     bi_seen.setdefault(i, count)
                 if len(fixed) != computed:
-                    xds = [xd for xd in chan.find_xds(fixed) if xd.complete]
+                    xds = [xd for xd in chan.find_xds(fixed, legacy_gap=True) if xd.complete]
                     visible = [event for event in events
                                if event[3] < len(fixed)]
                     self.assertEqual(xd_events(xds, fixed), visible,
@@ -454,7 +455,7 @@ class TestRealThirdPointXdMarginZero(unittest.TestCase):
                                 if unit['confirmed_raw_count'] <= stop])
                 stable = baseline.bis[:-1]
                 self.assertEqual(
-                    len([xd for xd in chan.find_xds(stable)
+                    len([xd for xd in chan.find_xds(stable, legacy_gap=True)
                          if xd.complete]), expected, (case['id'], stop))
             for name in ('A', 'B'):
                 for entry in case['attempts'][name]:

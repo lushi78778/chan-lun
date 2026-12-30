@@ -120,6 +120,17 @@ for snapshot in replay_bars(bars, observations=[row["dt"] for row in bars[-20:]]
 完成段的 `gg/dd` 仅覆盖自身构成笔，后续确认笔另记证据；缺口的第二序列
 从假设转折点完整收集，未成立时新极值使旧假设撤销。分界前后不跨界包含。
 
+从 1.3.0 开始，缺口顶已经形成、第二序列底分型待证时，较低顶不能
+抢先结束上段。先创新高则原假设撤销。下段镜像处理。无缺口且第一笔
+已破坏前段时，三笔重叠后以原首笔端点判方向，等价不算严格越过。
+默认调用的 `evidence_dt` 记录局部证据端点，前段尚未确认时，后段即使已有
+局部证据也不能提前发布。首次可见时间应逐根回放核实。
+
+仅复现旧版 81 成笔及线段分界时，可用
+`bis = chan.chan_fx_bi(bars, min_k_gap=3)[2]`，再调用
+`chan.find_xds(bis, legacy_gap=True)`。固定笔合同另传 `bis[:-1]`。
+旧版 106 仅需选择相同成笔标准后切换线段口径。此开关只作用于线段入口。
+
 线段划分与完成时间的历史修正见[迁移指南](migration.md)和
 [CHANGELOG](../CHANGELOG.md)。升级前保存旧结果，并在相同前缀上比较。
 
@@ -132,7 +143,7 @@ for snapshot in replay_bars(bars, observations=[row["dt"] for row in bars[-20:]]
 
 ### 显式线段起点前提（1.2.0）
 
-不传`origin_premise`时，`find_xds(bis)`保持既有工程规则。需要区分
+不传 `origin_premise` 时，`find_xds(bis)` 从首个三笔重叠处试分。需要区分
 未知前史、明确无前史与给定近期起点时，显式传入起点前提：
 
 ```python

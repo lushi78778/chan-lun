@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# 冻结表按旧线段缺口口径回放，修订分界另与独立证据对照。
 # 历史81标注按合并下标间隔3冻结，显式重放；106沿用原标准。
 """课62/65/67/71/78/81/106真实日线四窗口的独立线段标注。
 
@@ -108,7 +109,7 @@ class TestRealXdOriginals(unittest.TestCase):
                 self.assertEqual(bi_records(bis),
                                  label['expected_bis_' + standard],
                                  (label['id'], standard))
-                xds = find_xds(bis)
+                xds = find_xds(bis, legacy_gap=True)
                 self.assertEqual(xd_records(xds),
                                  label['expected_xds_' + standard],
                                  (label['id'], standard))
@@ -153,7 +154,7 @@ class TestRealXdOriginals(unittest.TestCase):
                     self.assertEqual(len(bis),
                                      observation[standard]['bis_n'],
                                      (label['id'], standard, count))
-                    sig = xd_sig(find_xds(bis))
+                    sig = xd_sig(find_xds(bis, legacy_gap=True))
                     self.assertEqual(sig, observation[standard]['xds'],
                                      (label['id'], standard, count))
                     for item in sig:

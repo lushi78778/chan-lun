@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# 冻结表按旧线段缺口口径回放，修订分界另与独立证据对照。
 # 历史81标注按合并下标间隔3冻结，显式重放；106沿用原标准。
 """课35/38/63/84: 真实固定笔及完成XD构造F1, 相邻F2的独立真值。
 
@@ -82,7 +83,7 @@ def expected_shape(record):
 def path_units(bis):
     """末笔排除; XD再次从固定笔计算, 排除未完成线段。"""
     fixed = bis[:-1]
-    return dict(bi=fixed, xd=[x for x in chan.find_xds(fixed) if x.complete])
+    return dict(bi=fixed, xd=[x for x in chan.find_xds(fixed, legacy_gap=True) if x.complete])
 
 
 def confirmed_inputs(path):
@@ -122,7 +123,7 @@ class TestRealF1Originals(unittest.TestCase):
                                    round(x.end_value * 1000)] for x in bis],
                                  expected['bis'])
                 if 'xds' in expected:
-                    all_xds = chan.find_xds(bis)
+                    all_xds = chan.find_xds(bis, legacy_gap=True)
                     self.assertEqual(len(all_xds), len(expected['xds']))
                     for actual, frozen in zip(all_xds, expected['xds']):
                         self.assertEqual(unit_record(actual),

@@ -26,7 +26,7 @@ XD.mode 标记线段结束方式: 1 = 第一种情况(无缺口), 2 = 第二种�
 情形仍按两种定义判断。课71最后作者示意须采用课81的5/7更正。
 
 1.2.0可显式声明起点前提，按前驱局部证明与累计发布分别推进；
-未传起点前提时保留既有工程口径。显式条件不证明自然全历史起点。
+两种入口均等待原有缺口转折的第二序列。显式条件不证明自然全历史起点。
 
 输入为固定、交替且衔接的笔, 输出组成范围与证据末笔分开; 未知
 图外前段不推断。比较使用精确闭区间, 没有价差容差或量化阈值。
@@ -349,7 +349,7 @@ def _gap_waiting_at(bis, candidate, left, evidence):
     return first_fractal
 
 
-def _candidate_end(bis, start, candidate, left, context=None, memo=None):
+def _candidate_end(bis, start, candidate, left, context=None, memo=None, legacy_gap=False):
     """课71/77/78假设局部转折, 返回(分界笔,证据末笔,结束方式)。
 
     bis为当前可见固定笔前缀; start是旧段起笔, candidate为第一
@@ -384,7 +384,7 @@ def _candidate_end(bis, start, candidate, left, context=None, memo=None):
                 # 后继证据回填到早先的包含时刻。先检验再撤销假设,
                 # 才能保留端点并非实际极值的古怪线段。
                 if context is None:
-                    following = _segment_end(bis[:i+1], candidate)
+                    following = _segment_end(bis[:i+1], candidate, memo=memo, legacy_gap=legacy_gap)
                     if following is not None:
                         return candidate, i, 1
                 else:
@@ -401,7 +401,9 @@ def _candidate_end(bis, start, candidate, left, context=None, memo=None):
                             return candidate, i, 1
             if bi.end_value > extreme if up else bi.end_value < extreme:
                 return None  # 第二序列未确认前先创新极值, 假设撤销。
-        if context is not None and not gap and bi.direction == first.direction and i >= candidate+2:
+        # 课71：无缺口且首笔已破坏前段时，用原首笔的结束价判断方向。
+        # 等起价不撤销，等终价不确认；不能等到后侧包含合并出第二元素才检查。
+        if not legacy_gap and not gap and bi.direction == first.direction and i >= candidate+2:
             reverse_three = bis[candidate:candidate+3]
             overlap = (len(reverse_three) == 3 and
                        max(u.low for u in reverse_three) <= min(u.high for u in reverse_three))
@@ -441,7 +443,7 @@ def _candidate_end(bis, start, candidate, left, context=None, memo=None):
     return None
 
 
-def _segment_end(bis, start, context=None, memo=None):
+def _segment_end(bis, start, context=None, memo=None, legacy_gap=False):
     """按课71逐一检验转折, 保留课81较高/低缺口候选的待定约束。
 
     课67附图第八种/课78: 段内部可有比终点更极端的价格, 不能只
@@ -454,7 +456,7 @@ def _segment_end(bis, start, context=None, memo=None):
         raise ValueError("context owner differs from segment start")
     if memo is None:
         memo = {"segment": {}, "natural": {}}
-    segment_key = (len(bis), start, context)
+    segment_key = (len(bis), start, context, legacy_gap)
     if segment_key in memo['segment']:
         return memo['segment'][segment_key]
     up = bis[start].direction == "up"
@@ -466,25 +468,26 @@ def _segment_end(bis, start, context=None, memo=None):
             continue
         if i >= start+3 and features and (bi.start_value > bis[start].start_value if up else
                                          bi.start_value < bis[start].start_value):
-            if context is not None:
-                if features[-1][1] < bi.low if up else features[-1][0] > bi.high:
+            gap = features[-1][1] < bi.low if up else features[-1][0] > bi.high
+            if gap:
+                if not legacy_gap:
                     gaps.append((i, features[-1]))
-                else:
-                    left = features[-1]
-                    protrudes = bi.high > left[1] if up else bi.low < left[0]
-                    breaks = bi.end_value <= left[1] if up else bi.end_value >= left[0]
-                    reverse_three = bis[i:i+3]
-                    overlaps = (len(reverse_three) == 3 and
-                        max(b.low for b in reverse_three) <= min(b.high for b in reverse_three))
-                    if protrudes and breaks and overlaps:
-                        first_kind.append(i)
-            end = _candidate_end(bis, start, i, features[-1], context, memo)
+            elif context is not None:
+                left = features[-1]
+                protrudes = bi.high > left[1] if up else bi.low < left[0]
+                breaks = bi.end_value <= left[1] if up else bi.end_value >= left[0]
+                reverse_three = bis[i:i+3]
+                overlaps = (len(reverse_three) == 3 and
+                    max(b.low for b in reverse_three) <= min(b.high for b in reverse_three))
+                if protrudes and breaks and overlaps:
+                    first_kind.append(i)
+            end = _candidate_end(bis, start, i, features[-1], context, memo, legacy_gap)
             if end is not None:
                 endings.append(end)
             # 原相邻笔穿越起价的条件性工程回退。课67标准序列仍须
             # 保留更高旧顶; 课78特殊状态前提须另证, 不由本分支补足。
             raw = bis[i-2]
-            local = _candidate_end(bis, start, i, (raw.low, raw.high, raw), context, memo)
+            local = _candidate_end(bis, start, i, (raw.low, raw.high, raw), context, memo, legacy_gap)
             if local is not None:
                 evidence = bis[local[1]]
                 reverse = bis[i:local[1]+1]
@@ -496,15 +499,29 @@ def _segment_end(bis, start, context=None, memo=None):
                 if crossed and overlap:
                     endings.append(local)
         features = _feature_append(features, (bi.low, bi.high, bi), up)
-    if context is None:
-        result = min(endings, key=lambda r: (r[1], r[0])) if endings else None
-        memo['segment'][segment_key] = result
-        return result
     waiting = {}
     allowed = []
     for ending in endings:
         candidate, evidence, _ = ending
         blocked = False
+        # 课67/78/81：缺口等待由当前笔序列决定，不依赖图外起点前提。
+        for earlier, left in gaps:
+            if earlier >= candidate:
+                break
+            if not (bis[earlier].start_value > bis[candidate].start_value if up else
+                    bis[earlier].start_value < bis[candidate].start_value):
+                continue
+            waiting_key = (earlier, evidence)
+            if waiting_key not in waiting:
+                waiting[waiting_key] = _gap_waiting_at(bis, earlier, left, evidence)
+            if waiting[waiting_key]:
+                blocked = True
+                break
+        if blocked:
+            continue
+        if context is None:
+            allowed.append(ending)
+            continue
         ancestor = context[2]
         # A locally certified no-history root binds its immediate successor.
         # A provisional parent with no local proof grants no such boundary.
@@ -549,18 +566,6 @@ def _segment_end(bis, start, context=None, memo=None):
                 # by a later lower raw-neighbour peak (or higher trough).
                 blocked = True
                 break
-        for earlier, left in gaps:
-            if earlier >= candidate:
-                break
-            if not (bis[earlier].start_value > bis[candidate].start_value if up else
-                    bis[earlier].start_value < bis[candidate].start_value):
-                continue
-            waiting_key = (earlier, evidence)
-            if waiting_key not in waiting:
-                waiting[waiting_key] = _gap_waiting_at(bis, earlier, left, evidence)
-            if waiting[waiting_key]:
-                blocked = True
-                break
         if not blocked:
             allowed.append(ending)
     result = min(allowed, key=lambda r: (r[1], r[0])) if allowed else None
@@ -568,7 +573,7 @@ def _segment_end(bis, start, context=None, memo=None):
     return result
 
 
-def find_xds(bis: List[BI], origin_premise=None) -> List[XD]:
+def find_xds(bis: List[BI], origin_premise=None, *, legacy_gap=False) -> List[XD]:
     """课67/71/78/81线段: 至少三笔、前三笔闭区间重叠。
 
     输入是按顺序首尾衔接的交替笔; 仅消费给定前缀。不足三笔或
@@ -587,7 +592,7 @@ def find_xds(bis: List[BI], origin_premise=None) -> List[XD]:
     的笔前缀和原相邻笔穿越起价分支, 不证明自然行情中该前提成立,
     也不构成独立全局分界标注。需要理论证明时须另行核验上下文。
 
-    origin_premise为1.2.0新增可选字典，None保持既有调用语义。
+    origin_premise为1.2.0新增可选字典，None不声明前史。
     显式模式只接受basis/anchor/available_bi三个字段。basis为unknown、
     no_prior_history或given_recent；anchor=(输入内起笔下标,方向,起价)，
     须匹配本输入选出的首个三笔重叠起点。调用方可先截取给定起点后的
@@ -599,10 +604,16 @@ def find_xds(bis: List[BI], origin_premise=None) -> List[XD]:
     前驱待证时保留其身份，不降成未知前史。输入前提真实性、行情及
     笔的实际可见性由调用方保证，完整自然起点和全局唯一性另行核验。
 
+    课67/78/81：已有正缺口分型且第二序列待证时，不能以较低顶或较高底
+    抢先结束。legacy_gap=True 仅用于重放1.2.x未声明起点的旧标注，允许
+    后来的局部转折抢先结束并沿用旧首笔选向规则，不得与显式起点前提并用。
+
     完成段的gg/dd只含起点至终点的笔, 不把确认用的后续笔纳入。
     分界后从终点重新处理全部已读取笔, 不丢弃新段前部。构造器
     XD(...,mode)默认complete=False, 手工对象需显式提供完成证据。
     """
+    if not isinstance(legacy_gap, bool) or (legacy_gap and origin_premise is not None):
+        raise ValueError("legacy_gap须为布尔值，旧口径不能与显式起点前提并用")
     if not isinstance(bis, (list, tuple)):
         raise TypeError("bis须为list或tuple")
     for i, bi in enumerate(bis):
@@ -631,7 +642,7 @@ def find_xds(bis: List[BI], origin_premise=None) -> List[XD]:
                 raise ValueError("origin premise does not match selected boundary")
             origin = (bis[start].start_index, bis[start].start_value, bis[start].direction)
             context = _context(start, origin=origin, premise=premise)
-        ending = _segment_end(bis, start, context=context, memo=memo)
+        ending = _segment_end(bis, start, context=context, memo=memo, legacy_gap=legacy_gap)
         identity = None if ending is None or context is None else _local_identity(start, ending, context)
         if identity is not None and (identity[3] is None or identity[3] >= len(bis)):
             ending = None
