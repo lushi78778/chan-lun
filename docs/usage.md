@@ -591,7 +591,12 @@ reading = level_reading(levels, at_dt=bars[-1]["dt"]) if bars else []
 1 分钟/5 分钟/日线等时间周期。`level_reading` 按起止端点的闭区间读数，
 历史可见性仍要先做前缀计算。
 
-震荡监视器的 `center` 是 `(zd, zg)`，单元需有价格区间与方向属性。
+震荡监视器的 `center` 是 `(zd, zg)`，单元需提供有限的 `low/high`。
+课92的 Zn 等于 Z 时，`positions` 返回 `on_Z`，不偏强也不偏弱。
+高于或低于 Z 分别计入对应方向，严格超出上下沿时还记录 `breaks`。
+触沿不算超越。比较按 float 的十进制表示精确求中点，报告仍显示浮点值。
+`osc_strength` 以全部单元为分母，某侧超过一半才返回 `strong` 或 `weak`，
+其余非空情形为 `balanced`。此汇总规则是工程约定，越界本身不能确认三类点。
 BOLL 阈值和震荡估计都是辅助口径，BOLL 提示不等同于 `bs` 的确认事件。
 双级"病情"和"健康"标签相对原走势方向解释，不自动映射为开平仓动作。
 

@@ -4,6 +4,7 @@
 课 92 原文要点(理论部分, 解盘部分不编码):
     "一个中枢确立后, 中枢区间的一半位置, 称为震荡中轴 Z。而每一个
     次级震荡区间的一半位置, 依次用 Zn 表示"
+    "最标准的状态，就是 Zn 刚好就是 Z"
     "Zn 在 Z 之上, 证明这个震荡是偏强的, 反之偏弱。震荡的中枢区间
     是 [A, B], 那么, A、Z、B 这三条直线刚好是等距的, Zn 的波动连成
     曲线, 构成一个监视中枢震荡的技术指标。"
@@ -37,6 +38,7 @@
 时间把握配合布林通道收口提示(课 90), 见 chan.zhongyin.boll_events。
 """
 
+from fractions import Fraction
 from typing import Any, Dict, List, Optional, Tuple
 
 __all__ = [
@@ -65,9 +67,9 @@ class OscReport(object):
         zns       -- [(unit_idx, zn)] 次级震荡中轴序列(每单元区间
                      的一半位置)
         positions -- 每个 Zn 的位置标签: "above_B"(>B 超越) /
-                     "below_A"(<A 超越) / "above_Z"(Z..B 偏强) /
-                     "below_Z"(A..Z 偏弱)
-        n_above_z / n_below_z -- Zn 在 Z 上/下的个数(强弱统计)
+                     "below_A"(<A 超越) / "above_Z"(Z < Zn <= B) /
+                     "on_Z"(Zn = Z) / "below_Z"(A <= Zn < Z)
+        n_above_z / n_below_z -- 严格高于/低于 Z 的个数，含越界
         breaks    -- [(unit_idx, "break_up"/"break_down")] Zn 超越
                      A/B 事件(课 92: 很大的提醒, 震荡面临变盘;
                      可多次, 只有最后一次才构成第三类买卖点)
@@ -132,8 +134,9 @@ def osc_strength(report):
     # type: (OscReport) -> str
     """强弱结论: Zn 在 Z 上/下的占比(课 92 偏强/偏弱)
 
-    严格多数(2 倍于对方)为工程口径——原文只说"Zn 在 Z 之上, 证明
-    这个震荡是偏强的, 反之偏弱", 无比例量化; 恰半数报 "balanced"。
+    超过全部样本半数为工程口径——原文只说"Zn 在 Z 之上, 证明
+    这个震荡是偏强的, 反之偏弱", 无比例量化。等轴计入总数，
+    不计入任一方向；两侧均未过半报 "balanced"。
     """
     n = len(report.zns)
     if n == 0:
@@ -156,12 +159,15 @@ def oscillation_monitor(center, units):
                   额外判趋势类型配合, 带 centers 属性时额外判
                   末中枢在中枢之外。
 
+    有限价格按十进制表示比较中点，等轴中性，触沿不超越。
     输出口径见 OscReport; 原文"超越不构成三买三卖则大概率级别
     扩展"由调用方结合 chan.zs 升级事件确认, 本报告只给提示。
     """
     a, b = float(center[0]), float(center[1])
-    z = (a + b) / 2.0
-    zns = []  # type: List[Tuple[int, float]]
+    # 两对端点的十进制和可能相等而浮点和不同。仅展示时转回 float。
+    lower, upper = Fraction(str(a)), Fraction(str(b))
+    z = (lower + upper) / 2
+    zns = []  # type: List[Tuple[int, Fraction]]
     positions = []  # type: List[str]
     breaks = []  # type: List[Tuple[int, str]]
     n_above_z = 0
@@ -170,20 +176,22 @@ def oscillation_monitor(center, units):
     outer_center_unit_idx = []  # type: List[int]
 
     for i, u in enumerate(units):
-        zn = _zn_of(u)
+        zn = (Fraction(str(float(u.low))) + Fraction(str(float(u.high)))) / 2
         zns.append((i, zn))
-        if zn > b:
+        if zn > z:
+            n_above_z += 1
+        elif zn < z:
+            n_below_z += 1
+        if zn > upper:
             positions.append("above_B")
             breaks.append((i, "break_up"))
-        elif zn < a:
+        elif zn < lower:
             positions.append("below_A")
             breaks.append((i, "break_down"))
-        elif zn >= z:
-            positions.append("above_Z")
-            n_above_z += 1
+        elif zn == z:
+            positions.append("on_Z")
         else:
-            positions.append("below_Z")
-            n_below_z += 1
+            positions.append("above_Z" if zn > z else "below_Z")
         # 次级别类型配合: 趋势类型(走势类型口径)
         kind = getattr(u, "kind", None)
         if kind in ("up", "down"):
@@ -208,13 +216,13 @@ def oscillation_monitor(center, units):
     if len(zns) >= WEDGE_MIN_RUN:
         vals = [zn for _, zn in zns]
         diffs = [vals[i + 1] - vals[i] for i in range(len(vals) - 1)]
-        if all(d > 0 for d in diffs) and max(vals) <= b:
+        if all(d > 0 for d in diffs) and max(vals) <= upper:
             wedge = "rising_wedge"   # 缓慢抬升无力破 B: 诱多
-        elif all(d < 0 for d in diffs) and min(vals) >= a:
+        elif all(d < 0 for d in diffs) and min(vals) >= lower:
             wedge = "falling_wedge"  # 镜像: 诱空
 
     return OscReport(
-        center=(a, b), z=z, zns=zns, positions=positions,
+        center=(a, b), z=float(z), zns=[(i, float(v)) for i, v in zns], positions=positions,
         n_above_z=n_above_z, n_below_z=n_below_z, breaks=breaks,
         status=status, upgrade_hint=len(zns) >= OSC_UPGRADE_N,
         wedge=wedge, trend_unit_idx=trend_unit_idx,

@@ -198,6 +198,8 @@ docstring 与模块测试。
 
 事件 `kind` 值域：`buy1/buy2/buy3/sell1/sell2/sell3`（点位类）、
 `up/down/consolidation`（走势方向/类型）、`top/bottom`（分型与底顶）。
+`OscReport.positions`：`below_A/below_Z/on_Z/above_Z/above_B`。
+1.3.0 新增 `on_Z`，含义为等轴。方向计数包括同侧越界，等轴不计入任一侧。
 `ZhongYinResult.stage`：`before/center/ended`；`FormationState.phase`：
 `constructing/completed/failed`；`ZhongYinResult.events` 内
 `boll_state` 等词表见 `zhongyin.py` docstring。

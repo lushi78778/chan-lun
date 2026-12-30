@@ -4,7 +4,7 @@
 覆盖分支:
     - 空输入: status="empty"
     - 震荡中轴 Z=(A+B)/2, Zn=每单元区间一半位置
-    - Zn 在 (A,B) 内: positions above_Z/below_Z 与强弱计数
+    - Zn 在 (A,B) 内: positions above_Z/on_Z/below_Z 与强弱计数
     - Zn 超越 B: break_up 事件, status="breaking"(课 92 变盘提醒)
     - Zn 超越 A: break_down 事件
     - 超越可多次: 事件逐条记录(只有最后一次才构成第三类买卖点)
@@ -65,15 +65,43 @@ class TestOscillationMonitor(unittest.TestCase):
         self.assertEqual(r.zns, [(0, 15.0), (1, 14.0)])
 
     def test_in_range_positions(self):
-        """Zn 在 (A,B) 内: above_Z/below_Z 分类与计数"""
+        """Zn 在 (A,B) 内: above_Z/on_Z/below_Z 分类与计数"""
         r = oscillation_monitor(C, [U(10, 20), U(16, 18), U(11, 13)])
         self.assertEqual(r.status, "in_range")
-        self.assertEqual(r.positions, ["above_Z", "above_Z", "below_Z"])
-        self.assertEqual(r.n_above_z, 2)
+        self.assertEqual(r.positions, ["on_Z", "above_Z", "below_Z"])
+        self.assertEqual(r.n_above_z, 1)
         self.assertEqual(r.n_below_z, 1)
         self.assertEqual(r.breaks, [])
         # 课 92 必然关系: 未超越 = 待变盘提示
-        self.assertEqual(osc_strength(r), "strong")
+        self.assertEqual(osc_strength(r), "balanced")
+
+    def test_axis_and_strict_majority(self):
+        """课92：等轴不偏强或偏弱，方向过半是汇总约定。"""
+        for center in (C, (15, 15)):
+            report = oscillation_monitor(center, [U(14, 16)])
+            self.assertEqual(report.to_dict()["positions"], ["on_Z"])
+            self.assertEqual((report.n_above_z, report.n_below_z), (0, 0))
+            self.assertEqual(report.breaks, [])
+            self.assertEqual(osc_strength(report), "balanced")
+        for sign, expected in ((1, "strong"), (-1, "weak")):
+            edge, outside = 15 + sign*5, 15 + sign*6
+            units = [U(10, 20), U(edge, edge), U(outside, outside)]
+            first = oscillation_monitor(C, units[:2])
+            self.assertEqual(first.breaks, [])
+            self.assertEqual(osc_strength(first), "balanced")
+            final = oscillation_monitor(C, units)
+            self.assertEqual(final.positions[:2], first.positions)
+            self.assertEqual(final.breaks, [(2, "break_up" if sign > 0 else "break_down")])
+            self.assertEqual(osc_strength(final), expected)
+
+    def test_decimal_midpoints_without_tolerance(self):
+        """0.1+0.2 与 0.15+0.15 同轴，真实微差不抹平。"""
+        r = oscillation_monitor((0.1, 0.2), [U(0.15, 0.15), U(0.1, 0.20000000000000004),
+                                             U(0.1, 0.19999999999999998)])
+        self.assertEqual(r.positions, ["on_Z", "above_Z", "below_Z"])
+        self.assertEqual(r.z, 0.15)
+        self.assertEqual(r.zns[0], (0, r.z))
+        self.assertTrue(all(isinstance(zn, float) for _, zn in r.zns))
 
     def test_strength_weak_balanced(self):
         """强弱结论: Z 上/下占比"""
