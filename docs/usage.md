@@ -614,6 +614,11 @@ reading = level_reading(levels, at_dt=bars[-1]["dt"]) if bars else []
 | `osc` | `OscReport`、`oscillation_monitor`、`osc_strength`、`zn_next_estimate` | 中枢震荡统计、力度及数值估计 |
 | `biaoli` | `bi_state`、`bi_transition_valid`、`disease_stage`、`followup_quality`、`zhongyin_health` | 笔四状态、合法迁移、双级状态与震荡强弱 |
 
+课18要求组成中枢的三个次级走势均已完成。手工构造的 `XD` 默认
+`complete=False`，应核实完成依据后再声明完成。中间有未完成项时，
+不能过滤这一项后把两侧拼起来。上层未覆盖当前时刻时，`level_reading`
+相应位置可为 `None`。历史结构读数不提供当时确认时间。
+
 同级分解与递归是不同规则，不能互相替换。`MoveType.complete=False`
 表示尾部尚未完成，`kind='incomplete'` 表示没有形成完整走势类别，
 两种标记不能混为一谈。

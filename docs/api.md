@@ -296,6 +296,13 @@ docstring 与模块测试。
 `min_power_ratio=None` 保留严格大于 1 的筛选，0 关闭筛选，
 正数按未舍入的比值比较。筛掉的首次事件不能由后续回试递补。
 
+1.3.0 起，`track_zs`、`find_zs`、`track_zhongyin` 在首个明确
+未完成单元前停止。`same_level_decompose` 和 `level_up` 另外保留
+未决范围为 `incomplete`，与紧邻的无中枢残段合并。末尾可以同时存在
+一个尚未结束的有枢走势和一个未决残段。`decompose_levels` 仅上推
+连续完成前缀，上层覆盖可以短于下层。无完成字段时沿用输入方声明。
+`analyze_bars.xd_zss` 同步按完成线段识别，`xds` 仍含观察尾部。
+
 1.3.0 起，`ZS.extended_9` 表示跨度达到九段。`upgrade_9` 要求已纳入
 中枢的连续九段存在共同价格，首次满足时发一次。事件的 `index` 为
 确认延伸时的位置，`detail.window_start` 为窗口起点，`detail.xd_count`

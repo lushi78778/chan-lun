@@ -30,7 +30,7 @@ class AnalysisResult(_Result):
     as_of: 最后一根输入 bar 的 dt; 空输入为 None。它标识输入截止,
         不代表每个结构的确认时间, 也不证明输入 K 线已经收盘。
     new_bars/fxs/bis/xds: 包含处理、分型、笔和线段的现有对象列表。
-    bi_zss/xd_zss: 笔级与线段级中枢; bi_trends 为笔级走势分类。
+    bi_zss/xd_zss: 笔级与完成线段前缀的中枢; bi_trends 为笔级走势分类。
     trend_bc: 当前末笔的趋势背驰候选。pan_bc: 笔级盘整背驰候选。
     buy_points/sell_points: 当前笔序列中的各轮一、二类候选及三类候选。
         二类的 anchor_dt 指向对应一类端点，不是该锚点首次可见的时刻。

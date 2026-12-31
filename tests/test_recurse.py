@@ -56,7 +56,7 @@ def mk_xds(rows):
     for d, s, e, si, ei in rows:
         start = ("d%d" % si, float(s), si)
         end = ("d%d" % ei, float(e), ei)
-        xds.append(XD(d, start, end, 1))
+        xds.append(XD(d, start, end, 1, complete=True))
     return xds
 
 
@@ -307,20 +307,25 @@ class TestLevelUpSemantics(unittest.TestCase):
         self.assertEqual(l2[0].low, l1[0].low)
 
     def test_incomplete_unit_as_input(self):
-        """incomplete 单元可作输入(区间极值有效), 参与重叠判定"""
-        # 末尾残段(1 个单元) + 三个成中枢单元: 残段在前作进入段 a
-        tail = MoveType("incomplete", False, None, "x0", "x0",
-                        8.0, 6.0, 0, 0, [])
-        core = mk_moves([("down", 0, 4, 1, 1), ("up", 1, 5, 2, 2),
-                         ("down", 2, 6, 3, 3), ("up", 2.5, 5, 4, 4)])
-        units = [tail] + core
-        mv = level_up(units)
-        self.assertEqual(len(mv), 1)
-        m = mv[0]
-        # a = 残段 tail(direction None, kind incomplete -> 方向 None)
-        self.assertIsNone(m.direction)
-        self.assertEqual(m.centers, [(2.0, 4.0)])
-        self.assertEqual((m.seg_start, m.seg_end), (0, 4))
+        """课18：未完成单元仅保留显示范围，不能成枢、封口或跳过。"""
+        from chan import decompose_levels, find_zs, track_zhongyin
+        units = mk_moves(F2)
+        for i in (0, 2, 4):
+            units[i].complete = False
+            for split in (level_up, same_level_decompose):
+                pending = split(units)
+                assert_gapless(self, pending, units)
+                self.assertEqual([m.to_dict() for m in pending if m.complete],
+                                 [m.to_dict() for m in split(units[:i]) if m.complete])
+                self.assertEqual(pending[-1].kind, "incomplete")
+                if i < 3:
+                    self.assertFalse(any(m.centers for m in pending))
+            if i < 3:
+                self.assertEqual(find_zs(units), [])
+                self.assertEqual(track_zhongyin(units).stage, "before")
+                self.assertEqual(len(decompose_levels(units)), 1)
+            units[i].complete = True
+        self.assertTrue(level_up(units)[0].complete)
 
 
 if __name__ == "__main__":

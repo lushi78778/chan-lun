@@ -1,12 +1,23 @@
 # -*- coding: utf-8 -*-
 """内部价格区间运算, 供同级分解、级别递归与中阴状态机共用。
 
-只计算课 20/35/38 使用的闭区间交集, 不决定走势何时完成或中枢
+检查课18连续完成前缀和课20/35/38使用的闭区间交集, 不决定走势何时完成或中枢
 是否延伸。各状态机保留自身理论口径; 端点触及统一算重叠。
 输入单元只需具有 low/high 属性, 不依赖笔、线段或走势类型类。
 """
 
 from typing import Any, List, Optional, Tuple
+
+
+def _complete_prefix(units):
+    """课18：未完成单元不能成枢或充当结束证据，也不能跳过它拼接后段。
+
+    无完成字段的基础区间沿用调用方声明。这里不推断证据可见时间。
+    """
+    for i, unit in enumerate(units):
+        if not getattr(unit, "complete", True) or getattr(unit, "kind", None) == "incomplete":
+            return units[:i]
+    return units
 
 
 def _range3(units: List[Any], start: int) -> Tuple[float, float]:

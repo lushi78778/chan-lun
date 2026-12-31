@@ -50,7 +50,7 @@ import math
 from typing import Any, Dict, List, Optional, Tuple
 
 from chan.third import _departure_side, _endpoints, _holds_return
-from chan._intervals import _find_center, _first_nine_overlap, _overlap_center, _range3
+from chan._intervals import _complete_prefix, _find_center, _first_nine_overlap, _overlap_center, _range3
 
 __all__ = [
     "ZhongYinResult",
@@ -117,7 +117,7 @@ def track_zhongyin(units):
     """中阴阶段状态机(课 89)
 
     输入: 某级别走势类型完成后的次级别单元序列(线段 XD 或次级别
-    走势类型)。low/high 可跟踪交集。结束须有连续端点 start_price/end_price
+    走势类型)。课18只消费连续完成前缀。low/high 可跟踪交集。结束须有连续端点 start_price/end_price
     或 start_value/end_value，缺失时不以连续两个枢外区间代替离开回试。
 
     演化:
@@ -135,6 +135,7 @@ def track_zhongyin(units):
            不报 bs3，不沿用旧枢；需由调用方另行核对分解。
         7. 单元耗尽 -> 终态即当前阶段(无未来函数)。
     """
+    units = _complete_prefix(units)
     n = len(units)
     if n < 3:
         return ZhongYinResult("before", seg=(0, n - 1))

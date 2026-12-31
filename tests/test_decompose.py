@@ -40,7 +40,7 @@ def mk_xds(rows):
     for d, s, e, si, ei in rows:
         start = ("d%d" % si, float(s), si)
         end = ("d%d" % ei, float(e), ei)
-        xds.append(XD(d, start, end, 1))
+        xds.append(XD(d, start, end, 1, complete=True))
     return xds
 
 
@@ -116,8 +116,6 @@ class TestSameLevelDecompose(unittest.TestCase):
             5302, 5421, 5394, 5419, 5387, 5421, 5386, 5401, 5224]
         xs = mk_xds([('up' if a < b else 'down', a, b, i, i+1)
                      for i, (a, b) in enumerate(zip(prices, prices[1:]))])
-        for x in xs:
-            x.complete = True
         # 线段内部极值可能超出首尾。
         for i, low, high in ((6, 4626, 4652), (25, 4932, 4979), (33, 5365, 5396),
                              (41, 5405, 5506), (55, 5221, 5287), (75, 5341, 5514),
@@ -141,8 +139,6 @@ class TestSameLevelDecompose(unittest.TestCase):
                   5225, 5306, 5275, 5296, 5283, 5393, 5231, 5430, 5360]
         xs = mk_xds([('up' if a < b else 'down', a, b, i, i+1)
                      for i, (a, b) in enumerate(zip(prices, prices[1:]))])
-        for x in xs:
-            x.complete = True
         self.assertEqual([(x.seg_start, x.seg_end) for x in same_level_decompose(xs)],
                          [(0, 7), (8, 10), (11, 13), (14, 16)])
         # 最后六段共享同一正宽交集；从第九下标重新起算才得到这对盘整。

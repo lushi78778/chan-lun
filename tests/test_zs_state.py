@@ -47,7 +47,7 @@ def mk_xds(rows):
     for d, s, e, si, ei in rows:
         start = ("d%d" % si, float(s), si)
         end = ("d%d" % ei, float(e), ei)
-        xds.append(XD(d, start, end, 1))
+        xds.append(XD(d, start, end, 1, complete=True))
     return xds
 
 

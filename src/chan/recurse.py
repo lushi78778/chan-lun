@@ -65,9 +65,9 @@ from __future__ import print_function
 
 from typing import Any, List, Optional
 
-from chan._intervals import (_find_center, _overlap3, _overlap_center,
+from chan._intervals import (_complete_prefix, _find_center, _overlap3, _overlap_center,
                              _range3)
-from chan.decompose import MoveType, _build
+from chan.decompose import MoveType, _build, _with_pending
 
 
 def _unit_dir(unit: Any) -> Optional[str]:
@@ -101,11 +101,15 @@ def level_up(units: List[Any]) -> List[MoveType]:
         后项 seg_start), 覆盖全部输入单元; 末项(或唯一项)常为
         complete=False(当下视角走势尚未确认结束)。
 
+    课18：首个明确未完成的输入及其后缀仅作 incomplete 展示，
+    不参与成枢或证明前一项的切分。无完成标记的基础输入由调用方负责。
+
     唯一性: 分解每一步只用当前单元与已形成中枢, 无未来函数; 任意
         前缀的分解结果中已确认项(complete=True)在更长前缀下保持
         不变。
     """
-    return _level_up_traced(units)[0]
+    prefix = _complete_prefix(units)
+    return _with_pending(_level_up_traced(prefix)[0], units, len(prefix))
 
 
 def _level_up_traced(units):

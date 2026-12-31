@@ -47,7 +47,7 @@ from __future__ import print_function
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from chan._intervals import _first_nine_overlap, _range3
+from chan._intervals import _complete_prefix, _first_nine_overlap, _range3
 
 
 class ZS(object):
@@ -231,7 +231,7 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
     """中枢状态机: 逐段推进, 输出中枢列表 + 事件流(课20/69/70)
 
     参数:
-        xds: find_xds 输出的线段列表(最后一个可能未完成);
+        xds: find_xds 输出的线段列表(未完成尾部不参与识别);
             鸭子类型, 传笔(BI)列表即得笔级中枢。
 
     返回:
@@ -241,6 +241,8 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
         events: ZsEvent 事件流, 按触发顺序; 最后一个事件即"当下"
              状态(课70: 形成中枢后理论上只有三种走势, 走势自然选择,
              只需要观察)。
+
+    课18：只消费首个明确未完成单元之前的连续前缀。
 
     状态机转移(课18、20; 以给定单元为准, 未确认的输入尾部可能修订):
         1. 滑动窗口取连续三段 a/b/c, 重叠(ZD<=ZG) -> emit form;
@@ -256,6 +258,7 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
            末段与后中枢首段之间全部段的高低范围, 为空时仅取两侧波动区间
            的重叠候选)。
     """
+    xds = _complete_prefix(xds)
     zss: List[ZS] = []
     events: List[ZsEvent] = []
     spans: List[Tuple[int, int]] = []  # 每个中枢的(首段下标, 末段下标)

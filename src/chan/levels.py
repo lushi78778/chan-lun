@@ -25,6 +25,7 @@
 
 from typing import Any, Dict, List, Optional
 
+from chan._intervals import _complete_prefix
 from chan.decompose import MoveType
 from chan.recurse import level_up
 
@@ -85,7 +86,7 @@ def decompose_levels(units: List[Any],
     返回:
         List[LevelDecomposition], 第 1 项为输入单元级, 之后每级为
         level_up 上推一级的结果。停止条件:
-        - 某级走势类型数 < 3(再上推无中枢可言);
+        - 某级连续完成的单元数 < 3(再上推无中枢可言);
         - 某级上推后与上级数量相同(无聚合, 防御性终止);
         - 达到 max_levels;
         - 上推结果为空。
@@ -98,7 +99,7 @@ def decompose_levels(units: List[Any],
         return out
     out.append(LevelDecomposition(1, list(units)))
     while len(out) < max_levels:
-        cur = out[-1].moves
+        cur = _complete_prefix(out[-1].moves)
         if len(cur) < MIN_UNITS_FOR_NEXT:
             break
         nxt = level_up(cur)

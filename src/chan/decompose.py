@@ -61,7 +61,7 @@ from __future__ import print_function
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from chan._intervals import (_find_center, _overlap3, _overlap_center,
+from chan._intervals import (_complete_prefix, _find_center, _overlap3, _overlap_center,
                              _range3)
 
 
@@ -133,6 +133,15 @@ def _build(segs: List[Any], p: int, q: int,
                     high, low, p, q, list(centers))
 
 
+def _with_pending(moves, units, stop):
+    """保留未决输入的原始覆盖范围，不把其极值混入已识别的走势。"""
+    if stop < len(units):
+        if moves and moves[-1].kind == "incomplete":
+            stop = moves.pop().seg_start
+        moves.append(_build(units, stop, len(units) - 1, [], None, "incomplete", False))
+    return moves
+
+
 def same_level_decompose(segs: List[Any]) -> List[MoveType]:
     """同级别分解: 次级别段序列 -> 本级别走势类型序列(课 38/39)
 
@@ -145,9 +154,17 @@ def same_level_decompose(segs: List[Any]) -> List[MoveType]:
         后项 seg_start), 覆盖全部输入段; 末项(或唯一项)常为
         complete=False(当下视角走势尚未确认结束)。
 
+    课18：首个明确未完成的输入及其后缀仅作 incomplete 展示，
+    不参与成枢或证明前一项的切分。无完成标记的基础输入由调用方负责。
+
     唯一性: 分解每一步只用当前段与已形成中枢, 无未来函数; 任意前缀
         的分解结果中已确认项(complete=True)在更长前缀下保持不变。
     """
+    prefix = _complete_prefix(segs)
+    return _with_pending(_decompose(prefix), segs, len(prefix))
+
+
+def _decompose(segs):
     n = len(segs)
     out: List[MoveType] = []
     if n == 0:
