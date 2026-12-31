@@ -256,6 +256,10 @@ docstring 与模块测试。
 取整，也不增加量比门槛容差。贴近实际量比的自定义上限可能得到
 修正后的不同候选，升级须固定输入/参数逐前缀比较（见迁移指南）。
 
+1.3.0 起，课35中枢按闭区间交集判定。`ZD == ZG` 的中枢可传入二、三类
+点和因果链。严格背驰及辅助一类点不再仅因零宽返回 `zero_width_center`。
+离开仍须越过边界，前后中枢波动触及仍不能判为严格趋势延续。
+
 1.3.0 起，`find_trend_bc` 和 `find_pan_bc` 的 `area_prev/area_last`
 返回第24课同向柱幅值和，要求两段都有同向柱且后段严格缩小。
 `nested_bc` 默认按该级方向取同向柱并保留上涨正、下跌负的符号。
@@ -278,7 +282,7 @@ docstring 与模块测试。
 
 1.3.0 起，后枢延伸时首次触及前枢波动，`track_zs` 在当次 `extend`
 或 `upgrade_9` 的 `detail` 增记 `relation="expand"` 和 `expand_zs`。
-仅触沿时普通候选可为 None。`track_center_lineage` 指定 `upper_level`
+仅触沿时保留单点候选。`track_center_lineage` 指定 `upper_level`
 时按首次满足条件的可见批次发出一次 `expanded_up`，来源快照取截至该批
 的最新版本，允许波动交集退化为一点。原形成事件保持不变。
 

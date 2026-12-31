@@ -71,8 +71,8 @@ def find_third_points(moves, contexts, as_of):
         ids.add(context.context_id);centers.add(center.center_id)
         if context.level!=center.level or context.level==context.sub_level:
             raise ValueError('目标级别须与中枢相同且不同于次级别')
-        if not _price(center.zd)<_price(center.zg):
-            raise ValueError('中枢须ZD<ZG')
+        if not _price(center.zd)<=_price(center.zg):
+            raise ValueError('中枢须ZD<=ZG')
         group=groups.get(context.sub_level,[])
         confirmed = center.confirmed_dt
         for leave,pull in zip(group,group[1:]):

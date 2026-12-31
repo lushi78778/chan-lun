@@ -8,6 +8,7 @@
 不处理更大级别中枢重组的身份继承, 不自动证明基础走势的真实性。
 """
 from collections import namedtuple
+from chan._intervals import _range3
 import json
 
 from chan.bars import _bar_time
@@ -128,8 +129,8 @@ def first_point_contexts(units, first_points, as_of, level):
         if not isinstance(previous, ConfirmedCenter) or previous.level != level:
             raise ValueError('原趋势中枢级别须匹配')
         _text(previous.center_id)
-        if not _price(previous.zd) < _price(previous.zg) or _time(previous.confirmed_dt, kind) > known:
-            raise ValueError('原趋势中枢须已形成且ZD<ZG')
+        if not _price(previous.zd) <= _price(previous.zg) or _time(previous.confirmed_dt, kind) > known:
+            raise ValueError('原趋势中枢须已形成且ZD<=ZG')
         post = [u for u in visible if _time(u.start_dt, kind) >= anchor]
         if not post and visible and _time(visible[-1].end_dt, kind) > anchor:
             raise ValueError('反转锚点不能位于已确认走势内部')
@@ -139,15 +140,13 @@ def first_point_contexts(units, first_points, as_of, level):
                 raise ValueError('不能跳过锚点后未接线走势或使用不一致价格')
             for i in range(len(post)-2):
                 triple = post[i:i+3]
-                zd, zg = max(u.low for u in triple), min(u.high for u in triple)
-                if zd < zg:  # 三类接口尚不能表达零宽中枢, 不跳过去另选。
+                zd, zg = _range3(post, i)
+                if zd <= zg:  # 课35：首个交集可以是单点。
                     identity = json.dumps([level, point.point_id, triple[0].move_id],
                                           ensure_ascii=False, separators=(',', ':'))
                     causal = ConfirmedCenter(identity, level, zd, zg,
                                              max([u.confirmed_dt for u in triple]+[point.confirmed_dt],
                                                  key=lambda v: _time(v, kind)))
-                    break
-                if zd == zg:
                     break
         second = SecondPointContext(point.point_id, 'buy' if point.kind == 'buy1' else 'sell',
                                     level, point.sub_level, point.dt, price, point.confirmed_dt)

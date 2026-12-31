@@ -129,14 +129,14 @@ class TestStrictDivergenceSemantics(unittest.TestCase):
         self.assertEqual(r.conditions, (('trend', True), ('separated_centers', True),
                                         ('new_extreme', None)))
 
-    def test_zero_width_center_is_insufficient(self):
-        """零宽中枢的三类点围绕关系无法表达, 登记证据不足。"""
+    def test_zero_width_center_requires_force(self):
+        """课35单点交集仍可检验离开与回试，缺少力度时待判。"""
         prices = [120, 110, 115, 108, 114, 90, 95, 88, 94, 70, 74, 68, 70, 67, 69, 65, 76]
         units, now = sample(prices)
         r = scan_strict_divergence(units, now, 'main').results[0]
-        self.assertEqual((r.status, r.reason), (STRICT_INSUFFICIENT, 'zero_width_center'))
+        self.assertEqual((r.status, r.reason), (STRICT_INSUFFICIENT, 'force_missing'))
         self.assertEqual(r.center_range, (70.0, 70.0))
-        self.assertEqual(r.conditions[-1], ('leave_third_point', None))
+        self.assertEqual(r.conditions[-1], ('leave_third_point', True))
 
     def test_consolidation_completed_type_is_skipped(self):
         """盘整完成项不构成趋势背驰问题。"""

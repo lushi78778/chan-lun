@@ -52,7 +52,7 @@ first.py只比末中枢波动); 不设比较段方向排除, c末单元为回抽
                         不冒充理论证明(课24口径);
     insufficient_evidence  结构闭合但必需证据缺失(力度方法未
                         注入/力度方法对该输入不可用/内部极值
-                        时间未知/零宽中枢无法表达);
+                        时间未知);
     rejected            任一必要结构条件或注入力度被反例否定
                         (无新极值、c无三类点、中枢波动重叠、
                         力度不减)。
@@ -253,12 +253,6 @@ def _evaluate_completed(trend, move, prefix, spans, force_fn):
                 reference, leave, None, None, None, None)
     conditions.append(('separated_centers', True))
     zd, zg = [_price(v) for v in trend.centers[-1]]
-    if zd == zg:
-        # 零宽中枢: 三类点围绕关系无法在当前接口表达, 登记证据
-        # 不足而非否决(R3规格边界清单)。
-        return (STRICT_INSUFFICIENT, 'zero_width_center',
-                conditions + [('leave_third_point', None)],
-                reference, leave, (zd, zg), None, None, None)
     prior = prefix[move.seg_start:last_end+1]
     prior_high = max(_price(u.high) for u in prior)
     prior_low = min(_price(u.low) for u in prior)
@@ -325,8 +319,6 @@ def _evaluate_open_tail(move, spans, prefix):
     if not separated:
         return None, 'center_waves_overlap'
     zd, zg = [_price(v) for v in move.centers[-1]]
-    if zd == zg:
-        return None, 'zero_width_center'
     prior = prefix[move.seg_start:last_end+1]
     prior_high = max(_price(u.high) for u in prior)
     prior_low = min(_price(u.low) for u in prior)

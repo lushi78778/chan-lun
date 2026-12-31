@@ -50,7 +50,7 @@ class SecondPointContext(namedtuple("SecondPointContextBase", "context_id side l
 
 
 class ConfirmedCenter(namedtuple("ConfirmedCenterBase", "center_id level zd zg confirmed_dt")):
-    """已在反转前形成的同级因果中枢; ZD<ZG, 不使用未来扩展后边界。"""
+    """已在反转前形成的同级因果中枢; ZD<=ZG, 不使用未来扩展后边界。"""
     __slots__ = ()
 
 
@@ -225,8 +225,8 @@ def find_second_points(moves, contexts, as_of, centers=None, divergences=None):
                 _text(center.center_id)
                 if center.level != context.level:
                     raise ValueError("因果中枢须与目标点同级")
-                if not _price(center.zd) < _price(center.zg):
-                    raise ValueError("中枢须ZD<ZG")
+                if not _price(center.zd) <= _price(center.zg):
+                    raise ValueError("中枢须ZD<=ZG")
                 if center_known <= anchor:
                     also_third = (first.start_price <= center.zg < first.end_price
                                   and pull.low >= center.zg if context.side == "buy" else

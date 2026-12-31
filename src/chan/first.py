@@ -192,9 +192,6 @@ def scan_first_points(units, bars, as_of, level, zero_axis_ratio=0.005):
         if zero > ratio:
             excluded.append((trend.move_id, 'no_zero_axis_pull'))
             continue
-        if trend.centers[-1][0] == trend.centers[-1][1]:
-            excluded.append((trend.move_id, 'zero_width_center'))
-            continue  # 二三类接口当前不表达零宽中枢。
         formed = prefix[last[1]].confirmed_dt
         center = ConfirmedCenter(json.dumps([level, prefix[last[0]].move_id],
                     ensure_ascii=False, separators=(',', ':')), level,

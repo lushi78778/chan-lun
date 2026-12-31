@@ -12,7 +12,7 @@
     build_expanded_zs(课 20 中枢公式, 纯函数):
         - 三单元重叠公式主口径(前中枢/连接段/后中枢)
         - 连接段撑破重叠 -> 退回两中枢波动区间重叠口径(n=2)
-        - 两波动区间仅端点相触 -> None
+        - 两波动区间仅端点相触 -> 单点候选
 
     track_zs(状态机端到端):
         - form -> extend -> upgrade_9(恰一次) -> extend -> complete 全链
@@ -139,13 +139,14 @@ class TestBuildExpandedZs(unittest.TestCase):
         # 后中枢区间在前中枢之下 -> 方向 down
         self.assertEqual(zs.direction, "down")
 
-    def test_touch_only_returns_none(self):
+    def test_touch_only_returns_point(self):
         # 两波动区间仅端点相触(后 DD == 前 GG == 20): 三单元与两单元
-        # 口径均退化 -> None
+        # 口径均保留单点交集
         from chan.zs import build_expanded_zs
         prev = mk_zs(12, 18, 20, 10)
         curr = mk_zs(22, 26, 30, 20)
-        self.assertIsNone(build_expanded_zs(prev, curr, 19.0, 21.0))
+        point = build_expanded_zs(prev, curr, 19.0, 21.0)
+        self.assertEqual((point.zd, point.zg), (20, 20))
 
 
 class TestTrackZs(unittest.TestCase):
@@ -244,7 +245,7 @@ class TestTrackZs(unittest.TestCase):
             self.assertEqual(detail["relation"], "expand")
             candidate = detail["expand_zs"]
             if low == 55:
-                self.assertIsNone(candidate)
+                self.assertEqual((candidate["zd"], candidate["zg"]), (55, 55))
             else:
                 self.assertEqual((candidate["zd"], candidate["zg"], candidate["xd_count"]),
                                  (53, 55, 3))

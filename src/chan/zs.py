@@ -47,6 +47,8 @@ from __future__ import print_function
 
 from typing import Any, Dict, List, Optional, Tuple
 
+from chan._intervals import _range3
+
 
 class ZS(object):
     """中枢对象
@@ -103,7 +105,7 @@ class ZsEvent(object):
                     课20 公式构造的更高级别中枢候选。
 
     延伸时首次触及前枢波动，extend 或 upgrade_9 的 detail 也会携带
-    relation="expand" 与 expand_zs。仅触沿时关系成立，候选可为 None。
+    relation="expand" 与 expand_zs。仅触沿时保留单点候选。
 
     属性:
         kind: 事件类型(上表);
@@ -186,25 +188,25 @@ def build_expanded_zs(prev: ZS, curr: ZS, conn_low: float, conn_high: float,
 
     返回:
         ZS 或 None。优先用三单元重叠公式: zd = max(prev.dd, conn_low,
-        curr.dd), zg = min(prev.gg, conn_high, curr.gg); 若退化
-        (zd >= zg, 连接段区间撑破了重叠), 退回两中枢波动区间重叠口径
+        curr.dd), zg = min(prev.gg, conn_high, curr.gg); 若无交集
+        (zd > zg, 连接段区间撑破了重叠), 退回两中枢波动区间重叠口径
         (定理二): zd = max(prev.dd, curr.dd), zg = min(prev.gg,
-        curr.gg); 仍退化(如两波动区间仅端点相触)则返回 None。
+        curr.gg); 仍无交集则返回 None，单点交集保留。
     """
     return _expanded_candidate(prev, curr, (conn_low, conn_high), start_dt, end_dt)
 
 
 def _expanded_candidate(prev, curr, connector, start_dt=None, end_dt=None):
-    """两侧波动有正宽交集时保留候选。没有独立连接段时不借用后中枢首段。"""
+    """两侧波动有闭区间交集时保留候选。没有独立连接段时不借用后中枢首段。"""
     zd, zg = max(prev.dd, curr.dd), min(prev.gg, curr.gg)
-    if zd >= zg:
+    if zd > zg:
         return None
     dd, gg = min(prev.dd, curr.dd), max(prev.gg, curr.gg)
     n = 2
     if connector is not None:
         low, high = connector
         dd, gg = min(dd, low), max(gg, high)
-        if max(zd, low) < min(zg, high):
+        if max(zd, low) <= min(zg, high):
             zd, zg = max(zd, low), min(zg, high)
             n = 3
     # 扩展方向: 后中枢在前中枢之下为 down, 之上为 up(区间不重叠时),
@@ -248,7 +250,7 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
              只需要观察)。
 
     状态机转移(课18、20; 以给定单元为准, 未确认的输入尾部可能修订):
-        1. 滑动窗口取连续三段 a/b/c, 重叠(ZD<ZG) -> emit form;
+        1. 滑动窗口取连续三段 a/b/c, 重叠(ZD<=ZG) -> emit form;
         2. 触及核心的反向段待定。下一同向 Z 段触及核心时, 跨度
            含其间反向段, 只在 Z 段时点 emit extend, 不回填事件。
            段数达 9 -> emit upgrade_9(课69 九段特例, 仅发一次);
@@ -270,9 +272,8 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
     n = len(xds)
     while i + 2 < n:
         a, b, c = xds[i], xds[i + 1], xds[i + 2]
-        zd = max(a.low, b.low, c.low)
-        zg = min(a.high, b.high, c.high)
-        if zd >= zg:
+        zd, zg = _range3(xds, i)  # 课35：含单点交集
+        if zd > zg:
             # 前三段无重叠: 不构成中枢, 向后滑动
             i += 1
             continue
