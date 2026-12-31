@@ -17,10 +17,10 @@ c 之后小级别顶背驰为例): 整个运动可看成围绕 c` 的震荡; 该
 现大的向下变动, 显然要出现 c` 的第三类卖点——"对于那些小级别背驰
 后能在最后一个次级别中枢正常震荡的, 都不可能转化成大级别的转折"。
 
-课 44 全仓操作程序(以 30 分钟操作级别、5 分钟回调在承受范围内为
+课 44 全仓与分仓操作示例(以 30 分钟操作级别、5 分钟回调在承受范围内为
 例), 四档响应:
 
-    1. 次级别向下走势未跌破"构成最后一个 30 分钟中枢第三类买点那
+    1. 次级别向下走势没有回到"构成最后一个 30 分钟中枢第三类买点那
        个 5 分钟回试走势类型的高点" -> 不必要理睬(可接受范围内);
     2. 最强走势: 甚至不接触"包含最后大级别中枢三买的那次 5 分钟
        向上走势的最后一个 5 分钟中枢" -> 更无须理睬;
@@ -39,7 +39,8 @@ c 之后小级别顶背驰为例): 整个运动可看成围绕 c` 的震荡; 该
     即小转大情形下该级别不存在一买卖, 二买卖(高点一次级别向下后
     一次级别向上不创新高或盘整背驰)是该情形的最佳操作点。
 
-端点触及口径与包内一致: 相等算触及/跌破。
+课 44 未单列恰好触及参照极值时的操作。相等时继续检查次级别证据,
+仅有触及时归入 within, 不据此给出操作指令。
 """
 
 from typing import Any, Dict, Optional
@@ -49,14 +50,14 @@ __all__ = [
     "classify_minor_turn",
 ]
 
-# 一档: 反向走势未破三买/三卖回试段极值, 可接受范围内, 无须理睬
+# 一档: 反向走势未破三买/三卖回试段极值, 含恰好触及
 STAGE_WITHIN = "within"
 # 二档: 反向走势连最后次级别中枢区间都未触及, 最强走势, 无须理睬
 STAGE_STRONG = "strong"
 # 三档: 最后次级别中枢已现第三类买卖点(小转大必要条件满足),
 #     先出一部分; 未破位前可回补(短差)
 STAGE_SUB_BS3 = "sub_bs3"
-# 四档: 反向走势跌破三买/三卖回试段极值, 全仓口径任何回抽先离场
+# 四档: 反向走势严格越过参照极值, 全仓口径任何回抽先离场
 STAGE_BREAKOUT = "breakout"
 
 
@@ -93,22 +94,22 @@ def classify_minor_turn(tri_pull: Any, counter_move: Any, trend: str,
         note: 中文说明。
 
     判定规则(trend="up", 大级别向上+小顶背驰, 看 counter_move 低点):
-        low <= tri_pull.high -> STAGE_BREAKOUT(跌破三买回试段
+        low < tri_pull.high -> STAGE_BREAKOUT(跌破三买回试段
             高点, 课 44 "任何的向上回抽都必须先离开");
         否则 sub_bs3=True -> STAGE_SUB_BS3(次级别中枢三卖, 先出
             一部分, 未破位可回补);
         否则 sub_center 且 low > sub_center.zg -> STAGE_STRONG
             (连次级别中枢都未触及, 最强走势, 无须理睬);
-        否则 -> STAGE_WITHIN(可接受范围内, 无须理睬)。
+        否则 -> STAGE_WITHIN(含触及未破)。
     trend="down" 镜像(看 counter_move 高点, 参照=三卖回抽段低点,
-    中枢下沿 zd)。
+    中枢下沿 zd), high > tri_pull.low 才算突破。
     """
     if trend == "up":
         # 大级别向上: 小顶背驰后的次级别向下走势, 关键参照=构成最后
         # 大级别中枢三买的那次回试段的高点(课 44)
         ref = float(tri_pull.high)
         extreme = float(counter_move.low)
-        if extreme <= ref:
+        if extreme < ref:
             return {
                 "stage": STAGE_BREAKOUT,
                 "necessary_met": sub_bs3,
@@ -133,13 +134,14 @@ def classify_minor_turn(tri_pull: Any, counter_move: Any, trend: str,
         return {
             "stage": STAGE_WITHIN,
             "necessary_met": False,
-            "note": "次级别向下走势在可接受范围内(未破三买回试段), 无须理睬",
+            "note": ("触及三买回试段高点, 未跌破" if extreme == ref
+                     else "次级别向下走势在可接受范围内(未破三买回试段), 无须理睬"),
         }
     if trend == "down":
         # 大级别向下: 小底背驰后的次级别向上走势, 镜像
         ref = float(tri_pull.low)
         extreme = float(counter_move.high)
-        if extreme >= ref:
+        if extreme > ref:
             return {
                 "stage": STAGE_BREAKOUT,
                 "necessary_met": sub_bs3,
@@ -164,6 +166,7 @@ def classify_minor_turn(tri_pull: Any, counter_move: Any, trend: str,
         return {
             "stage": STAGE_WITHIN,
             "necessary_met": False,
-            "note": "次级别向上走势在可接受范围内(未破三卖回抽段), 无须理睬",
+            "note": ("触及三卖回抽段低点, 未突破" if extreme == ref
+                     else "次级别向上走势在可接受范围内(未破三卖回抽段), 无须理睬"),
         }
     raise ValueError("trend 必须为 'up' 或 'down', 实际: %r" % (trend,))

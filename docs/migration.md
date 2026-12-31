@@ -22,6 +22,7 @@
 | 线段识别 | 0.6.1/0.7.0/0.7.5/0.7.7/0.7.8/0.7.9 | 多次线段修正改变线段划分与完成时间；线段级中枢/背驰随之变化。最后一次线段行为变化在 0.7.9，0.7.10 起至 1.0.0 线段口径一致 |
 | 实际可用时间 | 0.7.0 起 | `analyze_available` 等门控入口要求 bar 带 `closed_dt`/`available_dt` 元数据；不带门控的入口不受影响 |
 | `find_ma_points` | 0.12.1 | 第一类候选（post_kiss_divergence）前置吻由"湿吻"放开为"飞/唇/湿吻"：旧候选全部保留，新增前置吻候选；收据见 CHANGELOG 0.12.1 |
+| `classify_minor_turn` | 1.3.0 | 极值相等从 `breakout` 改按 `sub_bs3`、`strong`、`within` 顺序判档。若需单独统计触及，请比较反向低点与三买回试高点或反向高点与三卖回抽低点。 |
 | `classify_bc_turn` | 1.3.0 | 三个分支都保留三种候选。旧代码若用 `if result["candidates"]` 判断首波是否回到核心，改用 `result["kind"] == TURN_BREAK`。判断最终结果需另核后续结构。 |
 | `classify_bc_turn` | 0.12.2 | 转折判据修正——课29"是否重新回抽最后一个中枢里"以回抽端点进入 [ZD,ZG] 为界（触及边界即算）：反弹高点落在 [ZD,ZG)/回落低点落在 (ZD,ZG] 由 `expansion` 改判 `turn`（`candidates` 随之非空）；收据 `validation/turn-0122-behavior-diff-*.json` |
 | `Gap.to_dict()` | 0.13.1 | `dt_a`/`dt_b` 由原类型透传改为统一 `str()`（`None` 保持）；直接消费该 dict 的下游注意类型变化；`Gap` 补 `__slots__` 禁止动态属性 |

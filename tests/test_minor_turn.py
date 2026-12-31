@@ -75,14 +75,15 @@ class TestTrendUp(unittest.TestCase):
         self.assertTrue(r["necessary_met"])
 
     def test_breakout(self):
-        # 跌破三买回试段高点(low <= tri.high) -> 任何回抽先离场
+        # 跌破三买回试段高点(low < tri.high) -> 任何回抽先离场
         r = classify_minor_turn(_TRI_UP, _M(9.9, 11.0), "up")
         self.assertEqual(r["stage"], STAGE_BREAKOUT)
 
     def test_breakout_boundary_touch(self):
-        # 端点触及口径: low == tri.high 算破
+        # low == tri.high 仅触及
         r = classify_minor_turn(_TRI_UP, _M(10.0, 11.0), "up")
-        self.assertEqual(r["stage"], STAGE_BREAKOUT)
+        self.assertEqual(r["stage"], STAGE_WITHIN)
+        self.assertIn("触及", r["note"])
 
     def test_breakout_priority_over_sub_bs3(self):
         # 同时满足破位与次级别三卖 -> breakout 优先(课 44: 先出部分
@@ -133,7 +134,7 @@ class TestTrendDown(unittest.TestCase):
         self.assertTrue(r["necessary_met"])
 
     def test_breakout(self):
-        # 向上走势高点 >= 三卖回抽段低点 -> 突破(空方离场信号)
+        # 向上走势高点 > 三卖回抽段低点 -> 突破(空方离场信号)
         tri = _M(11.2, 12.5)
         r = classify_minor_turn(tri, _M(10.0, 11.3), "down")
         self.assertEqual(r["stage"], STAGE_BREAKOUT)
@@ -141,7 +142,8 @@ class TestTrendDown(unittest.TestCase):
     def test_breakout_boundary_touch(self):
         tri = _M(11.2, 12.5)
         r = classify_minor_turn(tri, _M(10.0, 11.2), "down")
-        self.assertEqual(r["stage"], STAGE_BREAKOUT)
+        self.assertEqual(r["stage"], STAGE_WITHIN)
+        self.assertIn("触及", r["note"])
 
 
 class TestInputs(unittest.TestCase):

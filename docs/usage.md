@@ -699,6 +699,10 @@ flip_confirm=0.5)` 返回吻事件。`alignment_series` 的 `up/down` 分别表�
 完成、后续中枢和突破后的第三类点。首次回拉不能独立完成这一判定。
 
 `classify_minor_turn` 还可接收次级中枢和三类点信息。
+上涨后回落须 `counter_move.low < tri_pull.high`，下跌后反弹须
+`counter_move.high > tri_pull.low`，才进入 `breakout`。相等时继续检查
+次级别三类点和中枢位置，仅触及则归入 `within`。小转大的必要条件
+`necessary_met` 由调用方提供的 `sub_bs3` 决定，不能凭破位确认转折。
 缺口最终如何回补依赖后续输入；回放时只能使用当时已知行情。
 
 ### 6.8 固定两级与任意多级区间套
