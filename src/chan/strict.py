@@ -300,7 +300,7 @@ def _evaluate_open_tail(move, spans, prefix):
         return None, 'no_comparable_center_tail'
     prev_end, last_end, separated, _ = waves
     reference = prefix[prev_end+1:last[0]]
-    leave = prefix[last_end+1:]
+    leave = prefix[last_end+1:move.seg_end+1]
     if not reference or not leave:
         return None, 'no_compare_legs'
     if not separated:
@@ -381,7 +381,11 @@ def scan_strict_divergence(units, as_of, level, force_fn=None,
     open_tail = False
     if visible:
         decomposed, traces = _level_up_traced(visible)
-        tail_move, tail_spans = decomposed[-1], traces[-1]
+        # 回入后的未决残段不能抹去前一开放趋势，也不参与其力度。
+        pending = (len(decomposed) > 1 and decomposed[-1].kind == 'incomplete'
+                   and not decomposed[-2].complete)
+        idx = -2 if pending else -1
+        tail_move, tail_spans = decomposed[idx], traces[idx]
         open_tail = not tail_move.complete
         if open_tail:
             tail_id = _identity([level, visible[tail_move.seg_start].move_id])

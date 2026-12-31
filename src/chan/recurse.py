@@ -31,9 +31,8 @@ chan.recurse —— 级别递归 f2(课 35/63/84/102)
   - same_level_decompose(课 38/39): 该级别不定义中枢延伸——单元与
     中枢区间重叠即切分完成(延伸 6 段 = 两个盘整的连接);
   - level_up(课 17/20/35 标准递归): 允许中枢延伸——单元与中枢区间
-    重叠归并进当前走势类型继续生长, 仅"离开后回抽进中枢区间"
-    (课 39 A3 跌回, 构成高一级别中枢情形)或第二中枢与进入方向
-    相反时才完成切分。
+    重叠归并进当前走势类型继续生长。回入须有三段交集佐证，
+    或有反向新中枢，才确认切分。
 
 递归规则(逐单元状态机, 唯一, 无未来函数):
   1. 高一级别中枢 = 三个连续次级别走势类型价格区间有交集
@@ -42,9 +41,9 @@ chan.recurse —— 级别递归 f2(课 35/63/84/102)
   2. 中枢后的单元逐个检查: 与最后中枢区间 [ZD, ZG] 重叠(端点触及
      也算) = 中枢延伸(课 17/20), 归并进当前走势类型继续; 完全
      不重叠 = 离开单元(与 track_zs 中枢完成判定同口径)。
-  3. 离开后回抽进中枢区间 = 课 39"A3 跌回 a 高点, A1A2A3 构成高
-     一级别中枢"情形: 当前走势类型完成于回抽单元前一个单元
-     (含离开单元), 回抽单元开启下一走势类型。
+  3. 回入时保留前一单元末尾为候选切点。含回入单元或其后的连续
+     三单元有交集时才确认该切分，回入单元归下一项。课39论述的是
+     三段成枢；这里的确认条件属于工程选择，不是原文唯一判据。
   4. 离开单元起的三单元重叠组构成第二中枢(离开单元参与下一中枢
      构造, 与 track_zs 口径一致), 按其区间相对前中枢的整体位置
      判定(核心ZD/ZG严格不等式): 上移 = 工程上涨延续 /
@@ -67,7 +66,7 @@ from typing import Any, List, Optional
 
 from chan._intervals import (_complete_prefix, _find_center, _overlap3, _overlap_center,
                              _range3)
-from chan.decompose import MoveType, _build, _with_pending
+from chan.decompose import MoveType, _build, _return_supported, _with_pending
 
 
 def _unit_dir(unit: Any) -> Optional[str]:
@@ -160,9 +159,13 @@ def _level_up_traced(units):
                     spans[-1] = (a, b, k)
                     k += 1
                     continue
-                # 离开后回抽进中枢区间: 课 39 A3 跌回 a 高点,
-                # A1A2A3 构成高一级别中枢情形——当前走势类型完成于
-                # 前一单元(含离开单元), 回抽单元开启下一走势类型
+                # 课18、39：回入只给出候选切点，先核相邻三段的交集。
+                if not _return_supported(units, k):
+                    emit(_build(units, pos, k - 1, centers, entry_dir, kind, False))
+                    # 未决证据不计入前一走势的价格范围或力度。
+                    spans = []
+                    emit(_build(units, k, n - 1, [], None, "incomplete", False))
+                    return out, traces
                 emit(_build(units, pos, k - 1, centers,
                                   entry_dir, kind, True))
                 pos = k

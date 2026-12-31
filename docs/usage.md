@@ -536,7 +536,7 @@ from datetime import datetime, timedelta
 from chan import (ConfirmedCenter, ConfirmedMove, SecondPointContext,
                   ThirdPointContext, confirm_level_up, find_second_points,
                   find_third_points)
-completion_prices = [10, 14, 11, 15, 13, 18, 16, 20, 14, 18, 12, 11, 13, 19]
+completion_prices = [10, 14, 11, 15, 13, 18, 16, 20, 14, 18, 12, 11, 13, 19, 12]
 t0 = datetime(2026, 1, 1)
 completion_units = [
     ConfirmedMove("u%d" % i, "base", "up" if b > a else "down",
@@ -556,19 +556,20 @@ point_move = completion_result[0].to_confirmed_move()
 assert point_move.direction == "up"
 
 # 原一类锚点与原中枢由调用方显式声明，转换本身不生成这些证明。
-point_types = confirm_level_up(completion_units, t0 + timedelta(days=14), "L1")
+assert len(confirm_level_up(completion_units, t0 + timedelta(days=14), "L1")) == 1
+point_types = confirm_level_up(completion_units, t0 + timedelta(days=15), "L1")
 point_moves = [item.to_confirmed_move() for item in point_types]
 original_center = ConfirmedCenter("original", "main", 10, 11, t0 - timedelta(days=1))
 second_context = SecondPointContext("cycle", "buy", "main", "L1", t0, 10, t0)
 third_context = ThirdPointContext("cycle", "main", "L1", original_center)
-assert find_second_points(point_moves, [second_context], t0 + timedelta(days=13)) == []
-assert find_third_points(point_moves, [third_context], t0 + timedelta(days=13)) == []
-second_points = find_second_points(point_moves, [second_context], t0 + timedelta(days=14),
+assert find_second_points(point_moves, [second_context], t0 + timedelta(days=14)) == []
+assert find_third_points(point_moves, [third_context], t0 + timedelta(days=14)) == []
+second_points = find_second_points(point_moves, [second_context], t0 + timedelta(days=15),
                                    centers={"cycle": original_center})
-third_points = find_third_points(point_moves, [third_context], t0 + timedelta(days=14))
+third_points = find_third_points(point_moves, [third_context], t0 + timedelta(days=15))
 assert second_points[0].also_third and third_points[0].kind == "buy3"
 assert second_points[0].dt == third_points[0].dt == t0 + timedelta(days=12)
-assert second_points[0].confirmed_dt == third_points[0].confirmed_dt == t0 + timedelta(days=14)
+assert second_points[0].confirmed_dt == third_points[0].confirmed_dt == t0 + timedelta(days=15)
 ```
 
 `unit_ids` 是组成单元，`evidence_ids` 是首次完成时的全部可见次级前缀，
@@ -584,10 +585,13 @@ assert second_points[0].confirmed_dt == third_points[0].confirmed_dt == t0 + tim
 声明；继续递归时保留完整 `ConfirmedMoveType`，不要转换后丢失类型及
 进入方向。级别不对应固定分钟时长。
 
-上述回试类型端点为 13、全程低点为 11，原中枢 ZG=11，属于给定上下文下
+第13个单元从13回到19，虽已回入原核心 [14,18]，但 [11,12]、
+[11,13]、[13,19] 没有共同价格。第14个单元从19回到12，最近三个
+区间才在13相交。第二个走势的历史端点仍为1月13日，确认和点位可用
+时间为1月16日。上述回试类型端点为 13、全程低点为 11，原中枢 ZG=11，属于给定上下文下
 触沿的二三合一。若只将原中枢 ZG 改为 12，端点仍守沿，但全程低点破沿，
 二类条件保留而不再合一，三类不成立；不能在转换时用端点价格代替全程极值。
-回试类型需要组成之外的 u12 完成证明，故端点为 t0+12 天、确认为 t0+14 天；
+回试类型需要组成之外的 u12、u13 作为切分证据。
 证明迟到时二/三类均继续等待，同批证明整批进入。二类的 ended_dt 也与
 实际确认时间比较，同刻允许，三类判定独立。示例及镜像只验证工程接线，
 不构成独立真实标签或上游一类点证明。
@@ -625,7 +629,11 @@ reading = level_reading(levels, at_dt=bars[-1]["dt"]) if bars else []
 
 **类型口径**：`same_level_decompose` 和 `level_up` 的 `kind='up'/'down'`
 表示各自切分规则中的中枢核心 ZD/ZG 同向移位；`complete=True` 表示
-当前输入的后继结束结构已具备。这两个字段不独立证明课 20 严格趋势
+该分解的切点已有证据。课38不延伸规则下，第四段与核心相交可据此切分，
+允许延伸的递归则继续等待。已出现整段脱离再回入时，两种分解都要求
+最早有一组三段交集包含回入段或出现在它之后。无交集时，回入之前的
+候选走势保持开放，回入及后续单元单列为未决范围。该条件是工程约定，
+第39课的例子只推导三段成枢。这两个字段不独立证明课 20 严格趋势
 或背驰。`zs_relation` 另比较完整波动 DD/GG，两种口径不可混用。
 上例是区间结构计算；严格链还须声明最低完整 F1 规则，逐原始前缀取得
 后继证明的实际确认，再构造 `ConfirmedMoveType` 供相邻 F2 递归。

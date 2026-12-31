@@ -195,7 +195,7 @@ class TestCompletedTypePointIntegration(unittest.TestCase):
     确定性合成基础路径及显式一类/原中枢上下文只检查条件和时间合同,
     不证明上游一类点、最低类型真实性或独立真实分支。
     """
-    prices = (10, 14, 11, 15, 13, 18, 16, 20, 14, 18, 12, 11, 13, 19)
+    prices = (10, 14, 11, 15, 13, 18, 16, 20, 14, 18, 12, 11, 13, 19, 12)
 
     def point_results(self, data, now, mirror=False, edge=11, ended=None):
         types = confirm_level_up(data, now, 'L1')
@@ -220,10 +220,10 @@ class TestCompletedTypePointIntegration(unittest.TestCase):
                 completed, second, third = self.point_results(
                     units(path), T + timedelta(days=30), mirror)
                 self.assertEqual(len(completed), 2)
-                # 第一盘整由u0..6组成,u7证明;第二由u7..11组成,u12证明。
+                # 第一盘整由u0..6组成,u7证明;第二由u7..11组成,u12回入，u13证明。
                 for item, body, proof, center, end, known in (
                         (completed[0], range(7), range(8), (11, 14), 7, 9),
-                        (completed[1], range(7, 12), range(13), (14, 18), 12, 14)):
+                        (completed[1], range(7, 12), range(14), (14, 18), 12, 15)):
                     expected = ((40 - center[1], 40 - center[0])
                                 if mirror else center)
                     self.assertIsInstance(item, ConfirmedMoveType)
@@ -242,7 +242,7 @@ class TestCompletedTypePointIntegration(unittest.TestCase):
                     self.assertEqual(point.kind, ('sell' if mirror else 'buy') + number)
                     self.assertEqual((point.dt, point.price, point.confirmed_dt),
                                      (T + timedelta(days=12), 27 if mirror else 13,
-                                      T + timedelta(days=14)))
+                                      T + timedelta(days=15)))
                     self.assertEqual((point.context_id, point.center_id),
                                      ('cycle', 'original'))
                 self.assertEqual((second[0].strength, second[0].also_third),
@@ -318,7 +318,7 @@ class TestCompletedTypePointIntegration(unittest.TestCase):
             path = [40 - p for p in path] if mirror else path
             data = units(path)
             untouched = list(data)
-            initial = self.point_results(data, T + timedelta(days=14), mirror)
+            initial = self.point_results(data, T + timedelta(days=15), mirror)
             later = self.point_results(data, T + timedelta(days=40), mirror)
             self.assertEqual(later[0][:2], initial[0])
             self.assertEqual(later[1:], initial[1:])

@@ -18,7 +18,8 @@ chan.decompose —— 同级别分解(课 38/39/40)
   一般性地考虑 A3 跌破 a 的高点情况, A1、A2、A3 必然构成(高一级别)
   中枢"——对应本模块: 中枢 = 最早的次级别三段重叠组, 其前的段全部
   归入进入段 a(可为多段或空), a 与中枢合并即一个本级别走势类型的
-  雏形; 中枢后段一旦跌回中枢区间, 本级别走势类型完成。
+  雏形。课39讨论 A1、A2、A3 之间的关系，没有给出仅凭一次
+  回入就能确认整个走势结束的定理。
 
   本模块的同级切分工程规则: 离开段不回中枢后, 若形成第二个三段
   中枢且核心区间整体在前核心之上/之下, 分类为up/down。此处只
@@ -39,10 +40,9 @@ chan.decompose —— 同级别分解(课 38/39/40)
      类型完成于前一段, 重叠段开启下一单元——次级别延伸 6 段即
      两个盘整的连接, 允许盘整+盘整(课 38)。
   3. 段与中枢区间完全不重叠即离开段(与 track_zs 中枢完成判定
-     同口径); 离开段参与下一中枢的构造(track_zs 口径), 后续段
-     一旦回抽进中枢区间 = 课 39"A3 跌回 a 高点, A1A2A3 构成高
-     一级别中枢"情形, 走势类型完成于该回抽段前一段(含离开段),
-     回抽段开启下一单元。
+     同口径)。回入时先保留前一段末尾为候选切点。可见前缀出现
+     包含回入段或在其之后的三段交集时确认切分，回入段开启下一单元。
+     这是工程证据条件，不能由交集直接推断理论走势已经结束。
   4. 离开段起的三段重叠组构成第二中枢, 按其区间相对前中枢的整体
      位置判定(核心ZD/ZG严格不等式): 上移=工程up延续 /
      下移=下跌延续, 同向(与进入段方向一致, a 为空时由中枢移动
@@ -72,7 +72,7 @@ class MoveType(object):
         kind: 'up' / 'down' 为核心同向移动的同级切分工程分类,
               不独立证明课20严格趋势; 'consolidation' 为单核心盘整,
               'incomplete' 为无本级别中枢的残段。
-        complete: 走势类型是否已确认结束。含中枢但尚无法确认结束时
+        complete: 当前分解规则是否已经确认切点。含中枢但尚无法确认结束时
               为 False(当下视角: 离开段之后是回抽还是新中枢, 需要
               后续段确认); kind='incomplete' 时恒为 False。
         direction: 进入段方向 'up'/'down'; 进入段为空(序列起点)或
@@ -131,6 +131,15 @@ def _build(segs: List[Any], p: int, q: int,
     return MoveType(kind, complete, direction,
                     segs[p].start_dt, segs[q].end_dt,
                     high, low, p, q, list(centers))
+
+
+def _return_supported(units, index):
+    """回入本身不足以确认切分。检查含该段或后续的首组三段交集。
+
+    课39的 A1+A2+A3 说明成枢条件。以可见交集佐证切点是本库
+    的保守规则，不把该交集再计入前走势，也不要求三段全在枢外。
+    """
+    return _find_center(units, index - 2) is not None
 
 
 def _with_pending(moves, units, stop):
@@ -194,10 +203,10 @@ def _decompose(segs):
             seg = segs[k]
             center = centers[-1]
             if _overlap_center(seg, center):
-                # 与最后中枢区间重叠: 或为延伸(课 38 不定义延伸,
-                # 延伸段归下一单元), 或为离开后回抽回中枢(课 39
-                # A3 跌回 a 高点, 构成高一级别中枢情形)——两者切点
-                # 相同: 当前走势类型完成于前一段, 重叠段开启下一单元
+                # 课38无延伸切分与离开后回入分开。后者须有结构佐证。
+                if leave_start is not None and not _return_supported(segs, k):
+                    out.append(_build(segs, pos, k - 1, centers, entry_dir, kind, False))
+                    return _with_pending(out, segs, k)
                 out.append(_build(segs, pos, k - 1, centers,
                                   entry_dir, kind, True))
                 pos = k
