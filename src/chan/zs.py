@@ -102,6 +102,9 @@ class ZsEvent(object):
                     relation=="expand" 时 detail.expand_zs 携带按
                     课20 公式构造的更高级别中枢候选。
 
+    延伸时首次触及前枢波动，extend 或 upgrade_9 的 detail 也会携带
+    relation="expand" 与 expand_zs。仅触沿时关系成立，候选可为 None。
+
     属性:
         kind: 事件类型(上表);
         index: 触发事件的次级别段下标(0 起, 指向 xds 列表; form/new
@@ -219,6 +222,16 @@ def _expanded_candidate(prev, curr, connector, start_dt=None, end_dt=None):
               direction, n)
 
 
+def _expansion_detail(prev, curr, connector):
+    """课20：仅取两枢之间的独立连接段，候选按触发当时的波动冻结。"""
+    bounds = None
+    if connector:
+        bounds = min(x.low for x in connector), max(x.high for x in connector)
+    expanded = _expanded_candidate(prev, curr, bounds)
+    return {"relation": "expand",
+            "expand_zs": expanded.to_dict() if expanded is not None else None}
+
+
 def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
     """中枢状态机: 逐段推进, 输出中枢列表 + 事件流(课20/69/70)
 
@@ -270,6 +283,7 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
         dd = min(unit.low for unit in z_units)
         zs = ZS(zd, zg, gg, dd, a.start_dt, c.end_dt, a.direction, 3)
         first_index = i
+        relation = None
         if zss:
             # 新中枢与前中枢的定理二关系 + 扩展时构造高级别候选
             prev = zss[-1]
@@ -279,17 +293,7 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
                                       "zd": zd, "zg": zg, "gg": gg,
                                       "dd": dd, "direction": a.direction}
             if relation == "expand":
-                # 连接段: 前中枢末段之后至新中枢首段之前的全部段
-                lo = spans[-1][1] + 1
-                hi = first_index - 1
-                if lo <= hi:
-                    conn_low = min(x.low for x in xds[lo:hi + 1])
-                    conn_high = max(x.high for x in xds[lo:hi + 1])
-                    expanded = build_expanded_zs(prev, zs, conn_low, conn_high)
-                else:
-                    expanded = _expanded_candidate(prev, zs, None)
-                detail["expand_zs"] = expanded.to_dict() \
-                    if expanded is not None else None
+                detail.update(_expansion_detail(prev, zs, xds[spans[-1][1]+1:first_index]))
             # 确认时点 = 第三段完成(中枢当下可知, 事件流时间单调)
             events.append(ZsEvent("new", i + 2, c.end_dt, detail))
         else:
@@ -324,6 +328,11 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
                         "extend", i, xd.end_dt,
                         {"seg_low": xd.low, "seg_high": xd.high,
                          "xd_count": zs.xd_count}))
+                # 定理二：波动范围只扩不缩，首次触及即改变关系，不改写 new。
+                if zss and relation != "expand" and zs_relation(prev, zs) == "expand":
+                    relation = "expand"
+                    events[-1].detail.update(_expansion_detail(
+                        prev, zs, xds[spans[-1][1]+1:first_index]))
                 i += 1
                 continue
             # 课18定理三。连续交替输入下，前段离开、此段回试未归。

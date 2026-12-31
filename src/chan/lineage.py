@@ -30,7 +30,7 @@ chan.lineage —— 中枢演化谱系(课 20/35, 计划 §11.7)
     [max(前DD,后DD), min(前GG,后GG)](higher_level 下非空可证:
     形成三单元首单元必为 Z 段且触及本中枢, 故后DD<=后ZG<前ZD
     <=前GG 与后GG>=前DD 保证交集非空), gg/dd=来源波动并集口径,
-    组成为前中枢全程至后中枢首三段; 定理二为等级价条件, 递归
+    组成为前中枢全程至后中枢首次满足关系的快照; 定理二为等级价条件, 递归
     复合(三个同级别走势类型重叠)的严格验证不在此版本。
   - 新生关系: 非首个中枢的 formed 事件按课 20 中心定理二记录与前
     中枢(形成当时最新快照)的关系 down_continue/up_continue/
@@ -204,8 +204,8 @@ def track_center_lineage(units, as_of, next_level, upper_level=None):
     端点价格连续的已确认单元(ConfirmedMove 或 ConfirmedMoveType)
     连续前缀, 乱序拒绝, 未来价格不读取; next_level 为非空且不同
     于输入的递归相邻级别名, 即新中枢所属级别, 不猜 K 线周期。
-    upper_level: 可选, next_level 之上的递归相邻级别名; 提供时新生
-    关系为课 20 定理二 higher_level 的前后中枢额外产生 expanded_up
+    upper_level: 可选, next_level 之上的递归相邻级别名; 提供时前后中枢
+    在形成或延伸时首次符合课 20 定理二 higher_level 即产生 expanded_up
     升级事件(上层中枢新身份、source_center_ids 来源谱系、波动交集
     区间与确认时刻), 且同级别中枢延伸跨过 9 个组成单元时产生
     reorganized 重组事件(课 69 九段延伸 + 课 70 多样性分解, 上层
@@ -229,6 +229,23 @@ def track_center_lineage(units, as_of, next_level, upper_level=None):
     latest = {}  # center_id -> 最新快照(供新生关系基准)
     prev_center_id = None  # type: Optional[str]
     reorganized = set()  # 已产生 reorganized 事件的同级别中枢身份
+    pending = {}  # 后枢身份 -> 形成时分离的前枢快照，首次触及时移除
+
+    def expand(prev, current, batch):
+        """课20定理二：冻结首次触及的来源范围，确认时间取当前批次。"""
+        upper_cid = _identity([upper_level, prev.unit_ids[0], current.unit_ids[0]])
+        span = visible[state[prev.center_id][2]:state[current.center_id][1] + 1]
+        centers.append(CenterVersion(
+            upper_cid, upper_level, 0,
+            max(prev.dd, current.dd), min(prev.gg, current.gg),
+            max(prev.gg, current.gg), min(prev.dd, current.dd),
+            span[0].start_dt, span[-1].end_dt,
+            tuple(unit.move_id for unit in span), current.confirmed_dt))
+        batch.append(CenterEvent(
+            _identity([upper_level, upper_cid, _EXPANDED_UP, 0]),
+            _EXPANDED_UP, upper_cid, upper_level, 0, None, None,
+            current.confirmed_dt, (prev.center_id, current.center_id), None))
+
     for stop in range(1, len(visible) + 1):
         if stop < len(visible) and \
                 visible[stop - 1].confirmed_dt == visible[stop].confirmed_dt:
@@ -255,29 +272,14 @@ def track_center_lineage(units, as_of, next_level, upper_level=None):
                         _identity([next_level, cid, _FORMED, 0]), _FORMED,
                         cid, next_level, 0, prev_center_id,
                         relation, batch_dt, (), None))
-                    if relation == 'higher_level' and upper_level is not None:
-                        # expanded_up: 课 20 开篇波动重叠产生更大级别中枢。
-                        # 形成三单元首单元必为 Z 段且触及本中枢区间, 故
-                        # 后DD<=后ZG<前ZD<=前GG 与后GG>=前DD 使两来源波动
-                        # 交集 [max(前DD,后DD), min(前GG,后GG)] 非空。
-                        upper_cid = _identity([upper_level, prev.unit_ids[0],
-                                               first.unit_ids[0]])
-                        span = visible[state[prev_center_id][2]:formed_idx + 1]
-                        snap = CenterVersion(
-                            upper_cid, upper_level, 0,
-                            max(prev.dd, first.dd), min(prev.gg, first.gg),
-                            max(prev.gg, first.gg), min(prev.dd, first.dd),
-                            span[0].start_dt, span[-1].end_dt,
-                            tuple(unit.move_id for unit in span), batch_dt)
-                        centers.append(snap)
-                        batch.append(CenterEvent(
-                            _identity([upper_level, upper_cid, _EXPANDED_UP, 0]),
-                            _EXPANDED_UP, upper_cid, upper_level, 0,
-                            None, None, batch_dt,
-                            (prev.center_id, first.center_id), None))
                     prev_center_id = cid
                     st = [0, formed_idx, start]
                     state[cid] = st
+                    if upper_level is not None:
+                        if relation == 'higher_level':
+                            expand(prev, first, batch)
+                        elif relation in ('up_continue', 'down_continue'):
+                            pending[cid] = prev
                 if ext > st[1]:
                     # extended: 保留形成身份, 新快照版本(课 20 定理一)
                     version = st[0] + 1
@@ -290,6 +292,8 @@ def track_center_lineage(units, as_of, next_level, upper_level=None):
                         _EXTENDED, cid, next_level, version,
                         None, None, batch_dt, (), None))
                     st[0], st[1] = version, ext
+                    if cid in pending and _relation(pending[cid], snap) == 'higher_level':
+                        expand(pending.pop(cid), snap, batch)
                 elif ext < st[1]:
                     raise ValueError('中枢跨度不能收缩, 可见前缀违反连续性')
                 if upper_level is not None and ext - start + 1 >= 9 \
