@@ -68,15 +68,16 @@ class TestBsV3Fields(unittest.TestCase):
                       max(s, e), min(s, e), ei, [ei])
             bis.append(BI(d, fx_a, fx_b, si, ei))
 
-        mk_bi("up", 10, 12, 0, 4)
+        mk_bi("down", 12.5, 10, 0, 2)
+        mk_bi("up", 10, 12, 2, 4)
         mk_bi("down", 12, 10.5, 4, 8)
         mk_bi("up", 10.5, 13, 8, 12)
         mk_bi("down", 13, 12.2, 12, 16)
-        zs = type("ZS", (), {"zd": 10.0, "zg": 12.0, "dd": 10.0, "gg": 13.0,
-                             "start_dt": "d0", "end_dt": "d16"})()
+        from chan.zs import find_zs
+        zs, = find_zs(bis)
         res = find_buy_points(bis, [zs])
         r3 = [r for r in res if r["type"] == 3][0]
-        self.assertAlmostEqual(r3["zs_zd"], 10.0)
+        self.assertAlmostEqual(r3["zs_zd"], 10.5)
         self.assertAlmostEqual(r3["zs_zg"], 12.0)
         self.assertEqual(r3["pull_start_dt"], "d12")
         self.assertEqual(r3["pull_end_dt"], "d16")
@@ -96,16 +97,17 @@ class TestBsV3Fields(unittest.TestCase):
                       max(s, e), min(s, e), ei, [ei])
             bis.append(BI(d, fx_a, fx_b, si, ei))
 
-        mk_bi("down", 12, 10, 0, 4)
+        mk_bi("up", 9.5, 12, 0, 2)
+        mk_bi("down", 12, 10, 2, 4)
         mk_bi("up", 10, 11.5, 4, 8)
         mk_bi("down", 11.5, 9, 8, 12)
         mk_bi("up", 9, 9.8, 12, 16)
-        zs = type("ZS", (), {"zd": 10.0, "zg": 12.0, "dd": 9.0, "gg": 12.0,
-                             "start_dt": "d0", "end_dt": "d16"})()
+        from chan.zs import find_zs
+        zs, = find_zs(bis)
         res = find_sell_points(bis, [zs])
         r3 = [r for r in res if r["type"] == 3][0]
         self.assertAlmostEqual(r3["zs_zd"], 10.0)
-        self.assertAlmostEqual(r3["zs_zg"], 12.0)
+        self.assertAlmostEqual(r3["zs_zg"], 11.5)
         self.assertEqual(r3["pull_start_dt"], "d12")
         self.assertEqual(r3["pull_end_dt"], "d16")
 

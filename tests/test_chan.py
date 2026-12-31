@@ -576,13 +576,14 @@ class TestBuySellPoints(unittest.TestCase):
             fx_a = FX("bottom" if d == "up" else "top", "d%d" % si, max(s, e), min(s, e), si, [si])
             fx_b = FX("top" if d == "up" else "bottom", "d%d" % ei, max(s, e), min(s, e), ei, [ei])
             bis.append(BI(d, fx_a, fx_b, si, ei))
-        # 中枢 [10, 12]: 震荡后向上突破 13, 回抽到 12.2(不破 12)
-        mk_bi("up", 10, 12, 0, 4)
+        # 中枢 [10.5, 12]: 震荡后向上突破 13, 回抽到 12.2(不破 12)
+        mk_bi("down", 12.5, 10, 0, 2)
+        mk_bi("up", 10, 12, 2, 4)
         mk_bi("down", 12, 10.5, 4, 8)
         mk_bi("up", 10.5, 13, 8, 12)   # 突破
         mk_bi("down", 13, 12.2, 12, 16)  # 回抽不破 ZG
-        zs = type("ZS", (), {"zd": 10.0, "zg": 12.0, "dd": 10.0, "gg": 13.0,
-                             "start_dt": "d0", "end_dt": "d16"})()
+        from chan.zs import find_zs
+        zs, = find_zs(bis)
         res = find_buy_points(bis, [zs])
         types = [r["type"] for r in res]
         self.assertIn(3, types)
@@ -598,12 +599,13 @@ class TestBuySellPoints(unittest.TestCase):
             fx_a = FX("bottom" if d == "up" else "top", "d%d" % si, max(s, e), min(s, e), si, [si])
             fx_b = FX("top" if d == "up" else "bottom", "d%d" % ei, max(s, e), min(s, e), ei, [ei])
             bis.append(BI(d, fx_a, fx_b, si, ei))
-        mk_bi("down", 12, 10, 0, 4)
+        mk_bi("up", 9.5, 12, 0, 2)
+        mk_bi("down", 12, 10, 2, 4)
         mk_bi("up", 10, 11.5, 4, 8)
         mk_bi("down", 11.5, 9, 8, 12)   # 向下离开
         mk_bi("up", 9, 9.8, 12, 16)     # 回抽不升破 ZD=10
-        zs = type("ZS", (), {"zd": 10.0, "zg": 12.0, "dd": 9.0, "gg": 12.0,
-                             "start_dt": "d0", "end_dt": "d16"})()
+        from chan.zs import find_zs
+        zs, = find_zs(bis)
         res = find_sell_points(bis, [zs])
         types = [r["type"] for r in res]
         self.assertIn(3, types)
@@ -663,12 +665,13 @@ class TestBuySellPoints(unittest.TestCase):
             fx_a = FX("bottom" if d == "up" else "top", "d%d" % si, max(s, e), min(s, e), si, [si])
             fx_b = FX("top" if d == "up" else "bottom", "d%d" % ei, max(s, e), min(s, e), ei, [ei])
             bis.append(BI(d, fx_a, fx_b, si, ei))
-        mk_bi("up", 10, 12, 0, 4)
+        mk_bi("down", 12.5, 10, 0, 2)
+        mk_bi("up", 10, 12, 2, 4)
         mk_bi("down", 12, 10.5, 4, 8)
         mk_bi("up", 10.5, 13, 8, 12)      # 离开 +23.8%
         mk_bi("down", 13, 12.2, 12, 16)   # 回抽 -6.2% -> 比值 ≈3.87
-        zs = type("ZS", (), {"zd": 10.0, "zg": 12.0, "dd": 10.0, "gg": 13.0,
-                             "start_dt": "d0", "end_dt": "d16"})()
+        from chan.zs import find_zs
+        zs, = find_zs(bis)
         # 默认(None): 比值 3.87 > 1.0 -> 出信号
         res = find_buy_points(bis, [zs])
         self.assertEqual(len([r for r in res if r["type"] == 3]), 1)

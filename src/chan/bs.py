@@ -29,7 +29,22 @@ chan.bs —— 兼容的笔级三类买卖候选(基于笔级中枢)
 
 from __future__ import print_function
 
+from itertools import islice
 from typing import Any, Dict, List, Optional
+
+
+def _after_formation(bis, zs):
+    """课20、61：首三笔构成中枢，独立离开最早从第四笔开始。
+
+    以同一笔序列的中枢起点定位，不用随延伸变化的 end_dt。
+    窗口缺失起笔时无法确认首次离开和回试，不补猜三类点。
+    """
+    start = str(zs.start_dt)
+    remaining = iter(bis)
+    for bi in remaining:
+        if str(bi.start_dt) == start:
+            return islice(remaining, 2, None)  # 起笔已消费，跳过第二、第三笔
+    return iter(())
 
 
 def find_buy_points(bis: List[Any], zss: List[Any],
@@ -58,7 +73,7 @@ def find_buy_points(bis: List[Any], zss: List[Any],
             pull_start / pull_end(中枢上下沿与回抽笔端点, 供跨级别确认)。
 
     规则:
-        - 三买: 向上离开中枢(笔终点 > ZG)后的第一根回抽笔, 低点不破
+        - 三买: 首三笔形成中枢后，向上离开中枢(笔终点 > ZG)后的第一根回抽笔, 低点不破
           ZG, 且离开力度大于回拉力度(或满足 min_power_ratio); 每个中枢
           只判定第一次回抽;
         - 一买: trend_bc 中第一个 direction='down' 的背驰候选;
@@ -72,9 +87,7 @@ def find_buy_points(bis: List[Any], zss: List[Any],
         zg = zs.zg
         state = None   # 'left' 已离开
         leave_bi = None
-        for bi in bis:
-            if str(bi.start_dt) < str(zs.start_dt):
-                continue   # 中枢成立前的笔不参与判定
+        for bi in _after_formation(bis, zs):
             if bi.direction == "up" and bi.end_value > zg and state != "left":
                 state = "left"
                 leave_bi = bi
@@ -146,7 +159,7 @@ def find_sell_points(bis: List[Any], zss: List[Any],
     """三类卖点识别(镜像)
 
     参数与返回结构同 find_buy_points, 方向取反:
-        - 三卖: 向下离开中枢(笔终点 < ZD)后的第一根回抽笔, 高点不升破
+        - 三卖: 首三笔形成中枢后，向下离开中枢(笔终点 < ZD)后的第一根回抽笔, 高点不升破
           ZD, 且离开力度大于回拉力度(或满足 min_power_ratio);
         - 一卖: trend_bc 中第一个 direction='up' 的背驰候选;
         - 二卖: 一卖事件之后, 第一根向下笔之后的回抽笔, 高点不升破
@@ -159,9 +172,7 @@ def find_sell_points(bis: List[Any], zss: List[Any],
         zd = zs.zd
         state = None
         leave_bi = None
-        for bi in bis:
-            if str(bi.start_dt) < str(zs.start_dt):
-                continue
+        for bi in _after_formation(bis, zs):
             if bi.direction == "down" and bi.end_value < zd and state != "left":
                 state = "left"
                 leave_bi = bi

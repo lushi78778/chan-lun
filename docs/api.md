@@ -256,6 +256,11 @@ docstring 与模块测试。
 取整，也不增加量比门槛容差。贴近实际量比的自定义上限可能得到
 修正后的不同候选，升级须固定输入/参数逐前缀比较（见迁移指南）。
 
+1.3.0 起，`find_buy_points`、`find_sell_points` 的笔级三类候选要求
+所给笔序列包含对应中枢的起笔。按 `start_dt` 定位首三笔，之后才寻找
+离开和首次回试。截断窗口缺少起笔时跳过该枢的三类点。此条件也适用于
+`analyze_bars` 的笔级输出。已有确认上下文的 `find_third_points` 不变。
+
 1.3.0 起，后枢延伸时首次触及前枢波动，`track_zs` 在当次 `extend`
 或 `upgrade_9` 的 `detail` 增记 `relation="expand"` 和 `expand_zs`。
 仅触沿时普通候选可为 None。`track_center_lineage` 指定 `upper_level`

@@ -64,21 +64,22 @@ DAILY_BARS = synth_bars(1390, datetime(2021, 1, 4, 15, 5), 20261017)
 MINUTE_BARS = synth_bars(1744, datetime(2026, 1, 5, 10, 30), 20261018,
                          step_minutes=30)
 
+# 1.3.0 笔级三类点从形成三笔之后取离开，更新点位与回放计数。
 FROZEN_SCALE = {
     ('daily', '81'): dict(new_bars=929, fxs=420, bis=101, xds=16, bi_zss=13,
-                          xd_zss=3, buy=12, sell=4, levels=[101, 7, 1]),
+                          xd_zss=3, buy=12, sell=3, levels=[101, 7, 1]),
     ('daily', '106'): dict(new_bars=929, fxs=420, bis=127, xds=18, bi_zss=19,
                            xd_zss=3, buy=17, sell=6, levels=[127, 7, 1]),
     ('minute', '81'): dict(new_bars=1153, fxs=527, bis=119, xds=15, bi_zss=11,
                            xd_zss=3, buy=10, sell=2, levels=[119, 5, 1]),
     ('minute', '106'): dict(new_bars=1153, fxs=527, bis=161, xds=21, bi_zss=19,
-                            xd_zss=3, buy=18, sell=6, levels=[161, 7, 1]),
+                            xd_zss=3, buy=17, sell=5, levels=[161, 7, 1]),
 }
 PIPELINE_MEMORY_CEILING = 32 * 1024 * 1024
 REPLAY_MEMORY_CEILING = 16 * 1024 * 1024
 REPLAY_TAIL_OBSERVATIONS = 200
-REPLAY_TAIL_CHANGES = 598
-REPLAY_TAIL_KINDS = dict(appeared=541, revised=53, withdrawn=4)
+REPLAY_TAIL_CHANGES = 597
+REPLAY_TAIL_KINDS = dict(appeared=540, revised=53, withdrawn=4)
 
 
 def pipeline_counts(bars, standard):
