@@ -7,8 +7,8 @@
 | 项目 | 约定 |
 |---|---|
 | 发行名 / 导入名 | `chan-lun-core` / `chan` |
-| 当前源码版本 | `1.3.0`（开发中，未发布）；发行可用性以 PyPI / GitHub Release 为准，核对 `chan.__version__` 与实际导入路径 |
-| 安装示例基线 | `1.2.6`（已发布）；发行状态见 CHANGELOG |
+| 当前源码版本 | `1.3.0` |
+| 安装示例基线 | `1.3.0` · [PyPI](https://pypi.org/project/chan-lun-core/1.3.0/) · [GitHub Release](https://github.com/lushi78778/chan-lun/releases/tag/v1.3.0) |
 | 运行兼容目标 | Python 3.6、numpy 1.14、pandas 0.23 及以上；验证范围见下文 |
 | 开发与构建 | Python 3.10+，使用本仓库 `requirements-dev.txt` |
 | 仓库 / 许可证 | [lushi78778/chan-lun](https://github.com/lushi78778/chan-lun) / [MIT](https://github.com/lushi78778/chan-lun/blob/main/LICENSE) |
@@ -38,22 +38,16 @@
 
 ## 安装
 
-安装示例固定已发布版本 `1.2.6`，先核对
-[PyPI](https://pypi.org/project/chan-lun-core/1.2.6/)和
-[GitHub Release](https://github.com/lushi78778/chan-lun/releases/tag/v1.2.6)的发行可用性；
-源码安装见[安装指南](https://github.com/lushi78778/chan-lun/blob/main/docs/installation.md)。
-发行记录与升级差异见
-[版本记录](https://github.com/lushi78778/chan-lun/blob/main/CHANGELOG.md)。
-使用将要运行程序的解释器安装，固定版本便于复现：
+使用运行程序的解释器安装指定版本，并检查实际导入路径。源码安装、聚宽
+Notebook 和离线 wheel 的用法见[安装指南](https://github.com/lushi78778/chan-lun/blob/main/docs/installation.md)。
 
 ```bash
-python -m pip install 'chan-lun-core==1.2.6'
+python -m pip install 'chan-lun-core==1.3.0'
 python -c "import chan; print(chan.__version__); print(chan.__file__)"
 ```
 
 发行名与导入名不同。安装后的包应来自预期环境，工作区中的 `chan.py` 或同名
 目录可能遮蔽它。Notebook 安装后若此前已导入过包，应重启内核再核对。
-聚宽、离线 wheel 安装和导入诊断见[安装指南](https://github.com/lushi78778/chan-lun/blob/main/docs/installation.md)。
 
 运行依赖下限与现代开发依赖分别管理。旧 Python 环境优先安装已构建的 wheel；
 `requirements-dev.txt` 用于维护和构建，不用于升级平台内置环境。源码版本相同
@@ -275,8 +269,9 @@ README 和使用指南的基础链、回放及独立辅助示例随契约测试�
 | 原文与独立真实标注 | 所核验定义、样本和价格版本的证据；不扩大到未覆盖分支 |
 | 平台与策略验证 | 调用方环境、取数、调度和研究结论的专项证据 |
 
-CI 定义现代 Python 3.10 / 3.13、Python 3.6 旧依赖及仓库资产验收，并分别检查
-wheel 与解包 sdist；某次提交是否通过，以该提交的运行记录为准。仓库历史结果见
+发布前在本地完成三环境包测试、双环境资产验收和覆盖率检查。标签 CI 核对
+验收记录，匹配时在三套环境快速复验 wheel 和解包 sdist，缺证时回退全量。
+仓库历史结果见
 [验收索引](https://github.com/lushi78778/chan-lun/blob/main/validation/README.md)，不把旧测试数量写成当前全量通过结论。
 
 目录和文档职责见 [docs/README.md](https://github.com/lushi78778/chan-lun/blob/main/docs/README.md)。架构、原文核验、开发流程与
@@ -284,6 +279,11 @@ wheel 与解包 sdist；某次提交是否通过，以该提交的运行记录�
 [AGENTS](https://github.com/lushi78778/chan-lun/blob/main/AGENTS.md) 与[工具索引](https://github.com/lushi78778/chan-lun/blob/main/tools/README.md)，README 不另维护开发规则或理论进度表。
 
 ## 版本与升级
+
+从 1.2.8 升级到 1.3.0 时，原有调用方式仍可使用。同一份行情的线段分界、
+中枢归属和买卖点确认时间可能改变。默认背驰力度按方向累计 MACD 柱面积，
+区间套可以在父级尚未确认时返回可撤销的候选位置。回放时请按观察时点
+比较新旧结果，保留候选与确认的区别。
 
 1.x 的公开入口、字段、时间、身份及异常契约见 [API](https://github.com/lushi78778/chan-lun/blob/main/docs/api.md#1x-%E7%89%88%E6%9C%AC%E8%A7%84%E5%88%99)。算法
 修正需要固定输入与逐前缀差异证据；输入历史被修订或候选随新证据变化，按对应

@@ -13,6 +13,20 @@
 保留，历史行情验收、标注、扫描、图册与样本工具现位于 `validation/tools/`；
 `tools/verify_installed.py` 仍属工程层。冻结收据内的旧路径和摘要不回写。
 
+## 1.3.0 发行核验（2026-12-31 北京时间）
+
+`v1.3.0` 指向 `7be7b18ce7baf8cf8112681ba535ab47bc796a20`。
+[标签 CI #240](https://github.com/lushi78778/chan-lun/actions/runs/52973084534)
+成功，耗时 3 分 15 秒。从 [PyPI](https://pypi.org/project/chan-lun-core/1.3.0/)
+下载的两个文件实算 SHA-256 与 [GitHub Release 清单](https://github.com/lushi78778/chan-lun/releases/download/v1.3.0/release-manifest.json)
+及 PyPI 元数据一致。
+
+- wheel `e06373bb223f5b7b0d484dea18b7308046e58470b42b886d76ccd931257e7cd1`
+- sdist `58cb9e1f576fd2a76e1056b871213038713198dd5f2acaf332492e5b8a0a213f`
+
+Python 3.13 隔离导入 PyPI wheel 并运行主干 README 示例，摘要与快照一致。
+1.3.0 的 PyPI 长描述保留构建时的旧安装示例。主干文档已更新，历史发行物不覆盖。
+
 ## 1.3.0 标签 CI 调整后本地全量复验（2026-12-31 北京时间）
 
 <!-- chan-local-full-v1 v1.3.0 e588c44230255c9d6548637547fede74272eabee -->

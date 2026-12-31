@@ -15,7 +15,11 @@
 - 2026-10-11 曾为 25 个历史小版本补齐本地中文附注 tag，均指向当时
   双处版本一致的概念提交，暂不推送或发布。
 
-## 1.3.0（开发中，未发布）
+## 1.3.0（已发布，2026-12-31）
+
+- **发布**　`v1.3.0` 指向 `7be7b18`，[标签 CI](https://github.com/lushi78778/chan-lun/actions/runs/52973084534)
+  成功。[GitHub Release](https://github.com/lushi78778/chan-lun/releases/tag/v1.3.0)
+  和 [PyPI](https://pypi.org/project/chan-lun-core/1.3.0/) 均已发布，双产物摘要见[验收记录](validation/README.md)。
 
 - **工程**　保留本地全量验收和标签 CI。验收记录与候选匹配时，
   标签流水线在三套 Python 环境快速复验同一组发行物。缺证自动回退
