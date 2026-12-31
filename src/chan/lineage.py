@@ -67,6 +67,7 @@ from chan.completion import _visible_units
 from chan.recurse import _level_up_traced, _unit_dir
 from chan.second import _text
 from chan.strict import _identity
+from chan.zs import zs_relation
 
 _FORMED = 'formed'
 _EXTENDED = 'extended'
@@ -173,14 +174,8 @@ def _relation(prev: Optional[CenterVersion],
     """课 20 中心定理二: 前后同级中枢波动关系; 无前中枢返回 None。"""
     if prev is None:
         return None
-    if cur.gg < prev.dd:
-        return 'down_continue'
-    if cur.dd > prev.gg:
-        return 'up_continue'
-    if (cur.zg < prev.zd and cur.gg >= prev.dd) or \
-            (cur.zd > prev.zg and cur.dd <= prev.gg):
-        return 'higher_level'
-    return 'overlap'
+    relation = zs_relation(prev, cur)
+    return 'higher_level' if relation == 'expand' else relation
 
 
 def _nine_range(visible: List[Any], start: int):

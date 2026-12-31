@@ -316,6 +316,11 @@ docstring 与模块测试。
 或 `start_value/end_value` 判断离开及反向回试。有时间字段时端点时间也须衔接。
 仅有 high/low 可跟踪区间，无法确认结束。序号表示输入位置，调用方负责截断。
 
+1.3.0 起，`zs_relation` 新增 `overlap`，指两个核心自身有交集，含单点。
+`expand` 要求核心严格分离、波动区间相交，对应谱系中的 `higher_level`。
+只有此分支允许 `build_expanded_zs` 生成候选。两者均不计为趋势延续。
+`classify_trend` 只沿同向的 `up_continue` 或 `down_continue` 合并。
+
 1.3.0 起，后枢延伸时首次触及前枢波动，`track_zs` 在当次 `extend`
 或 `upgrade_9` 的 `detail` 增记 `relation="expand"` 和 `expand_zs`。
 仅触沿时保留单点候选。`track_center_lineage` 指定 `upper_level`

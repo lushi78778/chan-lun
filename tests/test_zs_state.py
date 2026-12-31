@@ -6,7 +6,7 @@
         - down_continue: 后 GG < 前 DD(严格)
         - up_continue:   后 DD > 前 GG(严格)
         - expand:        区间不重叠但波动区间重叠(定理二扩展两分支)
-        - expand:        [ZD,ZG] 区间自身重叠
+        - overlap:       [ZD,ZG] 区间自身重叠
         - 触及边界(后 GG == 前 DD)属 expand, 非下跌延续(严格不等号)
 
     build_expanded_zs(课 20 中枢公式, 纯函数):
@@ -83,13 +83,14 @@ class TestZsRelation(unittest.TestCase):
         curr = mk_zs(5, 8, 11, 4)
         self.assertEqual(zs_relation(prev, curr), "expand")
 
-    def test_expand_interval_overlap(self):
-        # [ZD,ZG] 区间自身重叠(课20: 趋势里同级别前后中枢不能有任何
-        # 重叠, 重叠即归入更大级别中枢情形)
-        from chan.zs import zs_relation
+    def test_core_overlap(self):
+        # 课20定理二只在核心严格分离时使用波动交集判扩展。
+        from chan.zs import build_expanded_zs, classify_trend, zs_relation
         prev = mk_zs(12, 18, 20, 10)
-        curr = mk_zs(13, 17, 19, 11)
-        self.assertEqual(zs_relation(prev, curr), "expand")
+        for curr in (mk_zs(13, 17, 19, 11), mk_zs(18, 19, 21, 16)):
+            self.assertEqual(zs_relation(prev, curr), "overlap")
+            self.assertIsNone(build_expanded_zs(prev, curr, 13, 17))
+            self.assertEqual([g["zs_count"] for g in classify_trend([prev, curr])], [1, 1])
 
     def test_touch_boundary_is_expand(self):
         # 后 GG == 前 DD(恰好触及, 非严格小于) -> 不算下跌延续, 属扩展
@@ -110,7 +111,7 @@ class TestBuildExpandedZs(unittest.TestCase):
         # zd = max(10, 13, 14) = 14, zg = min(20, 17, 22) = 17
         from chan.zs import build_expanded_zs
         prev = mk_zs(12, 18, 20, 10)
-        curr = mk_zs(16, 18.5, 22, 14, direction="up")
+        curr = mk_zs(19, 21, 22, 14, direction="up")
         zs = build_expanded_zs(prev, curr, 13.0, 17.0,
                                start_dt="d0", end_dt="d9")
         self.assertIsNotNone(zs)
@@ -121,7 +122,7 @@ class TestBuildExpandedZs(unittest.TestCase):
         self.assertEqual(zs.xd_count, 3)
         self.assertEqual(zs.start_dt, "d0")
         self.assertEqual(zs.end_dt, "d9")
-        # 后中枢区间中点在前中枢之上(区间重叠时以中点定位) -> 方向 up
+        # 后中枢核心严格在前中枢之上 -> 方向 up
         self.assertEqual(zs.direction, "up")
 
     def test_fallback_two_unit(self):
@@ -130,7 +131,7 @@ class TestBuildExpandedZs(unittest.TestCase):
         #    zg = min(20, 15) = 15, n = 2
         from chan.zs import build_expanded_zs
         prev = mk_zs(12, 18, 20, 10)
-        curr = mk_zs(7, 13, 15, 5, direction="down")
+        curr = mk_zs(7, 11, 15, 5, direction="down")
         zs = build_expanded_zs(prev, curr, 19.0, 21.0)
         self.assertIsNotNone(zs)
         self.assertEqual(zs.zd, 10.0)
