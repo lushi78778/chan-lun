@@ -59,12 +59,12 @@ def _group_runs(bis: List[Any]) -> List[Any]:
 def find_run_exhaustion(bis30: List[Any], bars30: List[Dict[str, Any]],
                         run_dir: str, end_dt: Any, stale_days: int = 1,
                         min_prev_swing_ratio: Optional[float] = None) -> Dict[str, Any]:
-    """找最后一段同向 run 并判断其末端背驰
+    """找最后一段同向 run 并比较末段 DIF 摆动
 
     参数:
         bis30: 30m 笔列表
         bars30: 30m bars(升序)
-        run_dir: 'down' 找底背驰 / 'up' 找顶背驰
+        run_dir: 'down' 比较下跌段 / 'up' 比较上涨段
         end_dt: run 终点允许的最晚时间(日线信号日),
                 run 终点须落在 [end_dt - stale_days, end_dt]
         stale_days: 终点允许早于信号日的自然日数
@@ -73,7 +73,7 @@ def find_run_exhaustion(bis30: List[Any], bars30: List[Dict[str, Any]],
             None = 不设门槛(兼容旧行为)。
 
     返回 dict:
-        status: 'ok'(工程衰竭条件满足) / 'no_exhaustion'(无背驰) /
+        status: 'ok'(工程衰竭条件满足) / 'no_exhaustion'(未满足衰竭条件) /
                 'stale'(run 终点过旧, 未跟上信号日) / 'none'(无该方向段)
         run_end_dt / run_start_dt: 最后一段 run 的起止时间
         swing_last / swing_prev / swing_ratio: 末段与前段 DIF 摆动及比值
@@ -188,12 +188,12 @@ def find_run_exhaustion(bis30: List[Any], bars30: List[Dict[str, Any]],
 
     if dif_swing(run) < dif_swing(prev_run) and new_extreme:
         out["status"] = "ok"
-        out["note"] = "末端{0}背驰: DIF摆动 {1} < 前段 {2}".format(
+        out["note"] = "末端{0}背驰候选，DIF摆动 {1} < 前段 {2}".format(
             "底" if run_dir == "down" else "顶",
             round(dif_swing(run), 4), round(dif_swing(prev_run), 4))
     else:
         out["status"] = "no_exhaustion"
-        out["note"] = "末段力度未衰竭(DIF摆动 {0} vs 前段 {1})".format(
+        out["note"] = "末段未同时满足创新极值与摆动减弱(DIF摆动 {0} vs 前段 {1})".format(
             round(dif_swing(run), 4), round(dif_swing(prev_run), 4))
     return out
 
@@ -217,7 +217,7 @@ def confirm_buy3_30m(bars30: List[Dict[str, Any]], zd: float, zg: float,
             默认 None = 不设门槛)
 
     返回 dict:
-        status: confirmed(辅助条件满足) / weak(容差条件满足) / no_exhaustion(无背驰) /
+        status: confirmed(辅助条件满足) / weak(容差条件满足) / no_exhaustion(未满足衰竭条件) /
                 broke(30m 跌破 ZG, 三买存疑) / stale / none / no_data
         + find_run_exhaustion 的明细字段 + low30 / dist_zg
     """
@@ -244,25 +244,25 @@ def confirm_buy3_30m(bars30: List[Dict[str, Any]], zd: float, zg: float,
     if low30 >= zg:
         if exhausted:
             out["status"] = "confirmed"
-            out["note"] = "30m 底背驰 + 低点不破 ZG: 跨级别共振"
+            out["note"] = "30m 底背驰候选 + 低点不破 ZG，辅助条件满足"
         else:
             out["status"] = "no_exhaustion"
-            out["note"] = (ex.get("note") or "无背驰") + "; 低点不破 ZG"
+            out["note"] = (ex.get("note") or "未满足衰竭条件") + "; 低点不破 ZG"
     elif low30 >= zg * (1.0 - weak_tol):
         if exhausted:
             out["status"] = "weak"
-            out["note"] = "30m 底背驰, 盘中轻微刺破 ZG(%.2f%% 以内)" % (
+            out["note"] = "30m 底背驰候选, 盘中轻微刺破 ZG(%.2f%% 以内)" % (
                 weak_tol * 100.0)
         else:
             out["status"] = "no_exhaustion"
-            out["note"] = (ex.get("note") or "无背驰") + "; 盘中轻微刺破 ZG"
+            out["note"] = (ex.get("note") or "未满足衰竭条件") + "; 盘中轻微刺破 ZG"
     else:
         out["status"] = "broke"
         if exhausted:
-            out["note"] = "30m 有背驰但低点跌破 ZG 超 %.2f%%, 三买结构存疑" % (
+            out["note"] = "30m 有衰竭信号但低点跌破 ZG 超 %.2f%%, 三买结构存疑" % (
                 weak_tol * 100.0)
         else:
-            out["note"] = "30m 低点跌破 ZG 超 %.2f%%, 且无背驰" % (
+            out["note"] = "30m 低点跌破 ZG 超 %.2f%%, 且未满足衰竭条件" % (
                 weak_tol * 100.0)
     return out
 
@@ -274,7 +274,7 @@ def confirm_sell3_30m(bars30: List[Dict[str, Any]], zd: float, zg: float,
                       min_prev_swing_ratio: Optional[float] = None) -> Dict[str, Any]:
     """日线三卖 -> 30 分钟跨级别确认(镜像)
 
-    反弹笔内部 30m 出现顶背驰, 且 30m 高点不升破 ZD(允许轻微刺破)。
+    反弹笔内部 30m 出现顶背驰候选, 且 30m 高点不升破 ZD(允许轻微刺破)。
 
     参数: 同 confirm_buy3_30m 镜像; zd_tol 为保留参数(历史兼容,
     当前判定不使用), confirmed 条件固定为 30m 高点不升破 ZD。
@@ -307,25 +307,25 @@ def confirm_sell3_30m(bars30: List[Dict[str, Any]], zd: float, zg: float,
     if high30 <= zd:
         if exhausted:
             out["status"] = "confirmed"
-            out["note"] = "30m 顶背驰 + 高点不升破 ZD: 跨级别共振"
+            out["note"] = "30m 顶背驰候选 + 高点不升破 ZD，辅助条件满足"
         else:
             out["status"] = "no_exhaustion"
-            out["note"] = (ex.get("note") or "无背驰") + "; 高点不升破 ZD"
+            out["note"] = (ex.get("note") or "未满足衰竭条件") + "; 高点不升破 ZD"
     elif high30 <= zd * (1.0 + weak_tol):
         if exhausted:
             out["status"] = "weak"
-            out["note"] = "30m 顶背驰, 盘中轻微刺破 ZD(%.2f%% 以内)" % (
+            out["note"] = "30m 顶背驰候选, 盘中轻微刺破 ZD(%.2f%% 以内)" % (
                 weak_tol * 100.0)
         else:
             out["status"] = "no_exhaustion"
-            out["note"] = (ex.get("note") or "无背驰") + "; 盘中轻微刺破 ZD"
+            out["note"] = (ex.get("note") or "未满足衰竭条件") + "; 盘中轻微刺破 ZD"
     else:
         out["status"] = "broke"
         if exhausted:
-            out["note"] = "30m 有背驰但高点升破 ZD 超 %.2f%%, 三卖结构存疑" % (
+            out["note"] = "30m 有衰竭信号但高点升破 ZD 超 %.2f%%, 三卖结构存疑" % (
                 weak_tol * 100.0)
         else:
-            out["note"] = "30m 高点升破 ZD 超 %.2f%%, 且无背驰" % (
+            out["note"] = "30m 高点升破 ZD 超 %.2f%%, 且未满足衰竭条件" % (
                 weak_tol * 100.0)
     return out
 

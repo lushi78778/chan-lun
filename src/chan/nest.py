@@ -13,7 +13,7 @@ chan.nest —— 多级区间套定位(动力学, 课 61/37)
     - "背驰如果没有创新高,是不存在的"——创新高/新低是背驰存在前提;
     - "这种方法可以逐次下去,这就是区间套的定位方法,这方法,可以在当下
       精确地定位走势的转折点"——背驰段的背驰段的背驰段……逐级嵌套,
-      各重全部成立时转折点被最内一级精确定位(课 61 例: 72 点由
+      逐级收缩候选范围(课 61 例: 72 点由
       "65 开始背驰段的背驰段的背驰段的背驰段"四重嵌套当下定位)。
 
   课 37(背驰的再分辨):
@@ -43,6 +43,7 @@ from __future__ import print_function
 
 from typing import Any, Callable, Dict, List, Optional
 
+from chan._intervals import _complete_prefix
 from chan.bc import _directional_area, _dt_index, macd_series
 
 __all__ = [
@@ -135,7 +136,8 @@ class BcNestLevel(object):
 class NestBcState(object):
     """整条嵌套背驰段链的判定结果
 
-    complete=True 表示各重比较均成立。turn_price 为最内重极值,
+    complete=True 只表示各重比较通过。任一段显式未完成时不汇总坐标。
+    turn_price 为最内重候选极值,
     turn_dt 仅在已知端点价达到该极值时记录, 不代替实际确认时间。
     """
 
@@ -149,7 +151,7 @@ class NestBcState(object):
         self.break_reason = break_reason
         self.depth = len([x for x in levels if x.bc])  # 成立的重数
         self.turn_dt = turn_dt       # 已证实极值在端点时才给出时间
-        self.turn_price = turn_price  # complete 时 = 最内一级候选段极值
+        self.turn_price = turn_price  # 可定位时为最内一级候选段极值
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -240,8 +242,9 @@ def nested_bc(inputs: List[BcNestInput],
         NestBcState:
           - 任一级证伪 -> complete=False, break_level/break_reason
             指出断裂位置(证伪级之后的更细级别无须再看);
-          - 全部成立 -> complete=True, turn_price 为最内一级候选段
-            极值。无法证明端点达到极值时 turn_dt=None。
+          - 全部比较通过时 complete=True。任一段显式未完成时只保留比较，
+            否则 turn_price 为最内一级候选极值。端点未证实时 turn_dt=None。
+            课27、61的区间套用于缩小候选范围，不推断走势终结。
 
     边界: inputs 为空 -> complete=False, break_reason=REASON_EMPTY。
     """
@@ -293,7 +296,8 @@ def nested_bc(inputs: List[BcNestInput],
     complete = break_level is None
     turn_dt = None
     turn_price = None
-    if complete:
+    if complete and all(len(_complete_prefix((item.ref_move, item.cand_move))) == 2
+                        for item in inputs):
         move = inputs[-1].cand_move
         turn_price = _move_extreme(move, inputs[-1].direction)
         endpoint = getattr(move, "end_price", None)

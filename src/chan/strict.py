@@ -20,10 +20,8 @@
 
 比较窗口(与first.py同构造): b=前中枢最后回抽之后至末中枢覆盖
 起点之前, c=末中枢最后回抽之后至走势终点; 中枢周围波动分离按
-课20逐对比较整段趋势内相邻中枢的波动极值。与first.py的两处差异: 先验极值
-窗口取本趋势c首单元之前的全部单元(课37"创新高"为整段新极值,
-first.py只比末中枢波动); 不设比较段方向排除。两者均先检查
-全段新极值, 不用段尾价格否定内部新极值。
+课20逐对比较整段趋势内相邻中枢的波动极值。两入口均以本趋势c之前的全部单元为先验极值窗口，
+检查c内的三类回试。first.py另检查比较段方向和MACD辅助条件。
 
 结构必要条件(违反即定语义; 条件码见conditions):
 
@@ -78,8 +76,8 @@ travel_force为内置示例方法(单元行程和), 是工程示例度量,
 在上一重背驰段区间内取最后一个次级中枢, 围绕它比较两段力度
 (课61/课53盘整背驰推广, 不要求重2起内部再构成两个分离中枢)。
 无否定证据继续下探(课61"在没有证据否定背驰之前"), 否决即断;
-子单元须与上一重背驰段区间时间首尾相等且端点价格对齐; 转折
-取最内bc重段终点与极值价格, 单元级数据不定位极值发生时刻。
+子单元须与上一重背驰段区间时间首尾相等且端点价格对齐。
+课27逐级收缩的是候选范围，力度减弱本身不确认后续反转。
 
 次级走势完成级联确认(0.10.5): strict_completion_cascade复核
 父级背驰段端点单元(含转折端点的次级别走势)的完成——课37
@@ -101,7 +99,7 @@ from chan._intervals import _range3
 from chan._series import _finite_number
 from chan.bars import _bar_time
 from chan.completion import _visible_units, confirm_level_up
-from chan.first import _net, _new_extreme_state, _tail, _trend_waves
+from chan.first import check_leave_third, _new_extreme_state, _tail, _trend_waves
 from chan.recurse import _level_up_traced
 from chan.second import _price, _time
 
@@ -200,22 +198,6 @@ def travel_force(units):
     return float(sum(_price(u.high) - _price(u.low) for u in units))
 
 
-def check_leave_third(leave, kind):
-    """c内末中枢次级别三类买卖点判定(课37; 课20三类口径)。
-
-    c由末中枢最后回抽之后的单元组成(_tail保证末中枢覆盖区间内
-    其后无反向单元), c内反向单元不与末中枢区间重叠(重叠则该单元
-    延伸覆盖或触发提前完成切分), 其前一单元端点必在区间外, 故
-    恰构成"离开结束于区间外+首次回试不重回"的三类结构, 触沿不
-    发生。返回c是否含三类回试。
-    """
-    opposite = 'down' if kind == 'up' else 'up'
-    for unit in leave:
-        if _net(unit) == opposite:
-            return True
-    return False
-
-
 def _evaluate_completed(trend, move, prefix, spans, force_fn):
     """完成趋势结构条件评估: 依次判separated/new_extreme/
     leave_third_point, 首个否决即rejected; 结构闭合后按注入
@@ -227,7 +209,7 @@ def _evaluate_completed(trend, move, prefix, spans, force_fn):
     waves = _trend_waves(prefix, spans, direction)
     if waves is None:
         return None, 'no_comparable_center_tail'
-    prev_end, last_end, separated, _ = waves
+    prev_end, last_end, separated = waves
     reference = prefix[prev_end+1:last[0]]
     leave = prefix[last_end+1:move.seg_end+1]
     if not reference or not leave:
@@ -241,10 +223,7 @@ def _evaluate_completed(trend, move, prefix, spans, force_fn):
     conditions.append(('separated_centers', True))
     zd, zg = [_price(v) for v in trend.centers[-1]]
     prior = prefix[move.seg_start:last_end+1]
-    prior_high = max(_price(u.high) for u in prior)
-    prior_low = min(_price(u.low) for u in prior)
-    made, at_endpoint = _new_extreme_state(leave, direction,
-                                           prior_high, prior_low)
+    made, at_endpoint = _new_extreme_state(leave, direction, prior)
     if not made:
         # 课61: 背驰如果没有创新高新低, 是不存在的。
         return (STRICT_REJECTED, 'no_new_extreme',
@@ -298,7 +277,7 @@ def _evaluate_open_tail(move, spans, prefix):
     waves = _trend_waves(prefix, spans, direction)
     if waves is None:
         return None, 'no_comparable_center_tail'
-    prev_end, last_end, separated, _ = waves
+    prev_end, last_end, separated = waves
     reference = prefix[prev_end+1:last[0]]
     leave = prefix[last_end+1:move.seg_end+1]
     if not reference or not leave:
@@ -307,9 +286,7 @@ def _evaluate_open_tail(move, spans, prefix):
         return None, 'center_waves_overlap'
     zd, zg = [_price(v) for v in move.centers[-1]]
     prior = prefix[move.seg_start:last_end+1]
-    prior_high = max(_price(u.high) for u in prior)
-    prior_low = min(_price(u.low) for u in prior)
-    made, _ = _new_extreme_state(leave, direction, prior_high, prior_low)
+    made, _ = _new_extreme_state(leave, direction, prior)
     third = check_leave_third(leave, direction)
     conditions = [('trend', None), ('separated_centers', True),
                   ('new_extreme', True if made else None),
@@ -433,7 +410,7 @@ class StrictChainLevel(namedtuple('StrictChainLevelBase',
     对照段与背驰段单元身份; center_range为该重末次级中枢冻结
     (zd,zg); force_*为注入方法身份与力度值(未注入或未评估为
     None)。dt记录比较段结束时刻，price单独记录全段极值。只有bc
-    才将两者作为转折定位。confirmed_dt为该重及上游所需证据的最晚确认
+    才将两者作为该层候选坐标。confirmed_dt为该重及上游所需证据的最晚确认
     时刻, 不早于任何被消费证据。
     """
     __slots__ = ()
@@ -455,11 +432,11 @@ class StrictChain(namedtuple('StrictChainBase',
                              'confirmed_dt')):
     """区间套次级确认链: 重1为传入严格背驰结果, levels为重2起逐重。
 
-    levels/depth为已评估的重数(重2起); complete为最内一重bc
-    (区间套定位完成); break_depth为否决重数(0为父级
+    levels/depth为已评估的重数(重2起)。complete要求父级confirmed
+    且至少一重下探，所有声明的细级均为bc。break_depth为否决重数(0为父级
     parent_rejected, None为无否决), break_reason为否决码;
-    turn_dt/turn_price为最内bc重背驰段终点时刻与极值价格(无bc
-    重为None); confirmed_dt为整链所需证据的最晚确认时刻。
+    turn_dt/turn_price仅在整链比较通过时给出最内重候选极值坐标，
+    未通过时均为None。 confirmed_dt为整链所需证据的最晚确认时刻。
     """
     __slots__ = ()
 
@@ -523,10 +500,7 @@ def _evaluate_chain_level(units, direction, force_fn):
     if code is not None:
         return code, STRICT_INSUFFICIENT, None, None, None, None, None
     prior = units[:len(units) - len(leave)]
-    made, at_endpoint = _new_extreme_state(
-        leave, direction,
-        max(_price(u.high) for u in prior),
-        min(_price(u.low) for u in prior))
+    made, at_endpoint = _new_extreme_state(leave, direction, prior)
     if not made:
         return 'no_new_extreme', STRICT_REJECTED, reference, leave, \
             center_range, None, None
@@ -586,8 +560,8 @@ def strict_nested_chain(divergence, units, layers, as_of,
     force_missing/force_unavailable(力度证据缺失, 无否定证据
     继续下探)/no_sub_center/no_compare_legs/not_covered(窗口
     不可建立, 停止)。internal_extreme_time_unknown表示力度减弱但
-    极值在段内, 该重无法定位。complete为最内一重bc; turn取最内bc
-    重可定位的极值及端点时刻。父级已否决时break_depth=0/
+    极值在段内, 该重无法定位。未否决时可观察各重局部候选，
+    整链比较通过才汇总最内重坐标，不推断走势终结。父级已否决时break_depth=0/
     parent_rejected, 重内否决时break_depth为该重重数;
     confirmed_dt不早于任何被消费证据。输入修订须使用独立输入
     版本, 不混用身份; 本入口不证明子单元识别正确, 真实性由
@@ -655,15 +629,18 @@ def strict_nested_chain(divergence, units, layers, as_of,
             if depth < len(layers) and leave:
                 interval = (leave[0].start_dt, leave[-1].end_dt,
                             leave[0].start_price, leave[-1].end_price)
-    turn = next((level for level in reversed(levels)
-                  if level.status == 'bc'), None)
+    # 课61允许待判时继续观察。局部减弱不能补齐上游证据或替代被否决的内层。
+    complete = (divergence.status == STRICT_CONFIRMED and bool(levels)
+                and len(levels) == len(layers)
+                and all(level.status == 'bc' for level in levels))
+    turn = levels[-1] if complete else None
     stamps = [divergence.confirmed_dt] + [level.confirmed_dt
                                            for level in levels
                                            if level.confirmed_dt is not None]
     return StrictChain(
         divergence.divergence_id, divergence.kind, divergence.level,
         tuple(levels), len(levels),
-        bool(levels) and levels[-1].status == 'bc',
+        complete,
         break_depth, break_reason,
         turn.dt if turn is not None else None,
         turn.price if turn is not None else None,

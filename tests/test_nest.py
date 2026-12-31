@@ -200,7 +200,7 @@ class TestChain(unittest.TestCase):
                 BcNestInput("up", ref2, cand2, None)], _fn
 
     def test_two_levels_complete(self):
-        # 两重全部成立 -> 区间套定位成立, 转折点 = 最内一级候选段端点
+        # 两重比较均通过，最内段的端点与极值一致
         inputs, fn = self._two_levels(second_bc=True)
         st = nested_bc(inputs, strength_fn=fn)
         self.assertTrue(st.complete)
@@ -212,6 +212,14 @@ class TestChain(unittest.TestCase):
         # 各重落档
         self.assertEqual([x.level for x in st.levels], [1, 2])
         self.assertTrue(all(x.bc for x in st.levels))
+
+        # 第61课允许跟踪未完段，端点仍可修订。
+        move = inputs[-1].cand_move
+        provisional = namedtuple("Provisional", move._fields + ("complete",))
+        inputs[-1].cand_move = provisional(*move, False)
+        pending = nested_bc(inputs, strength_fn=fn)
+        self.assertTrue(pending.complete)
+        self.assertEqual((pending.turn_dt, pending.turn_price), (None, None))
 
     def test_second_level_breaks(self):
         # 第 2 重力度更强 -> 链在第 2 重断裂, 第 1 重保留成立

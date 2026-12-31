@@ -782,7 +782,8 @@ stale/no_data`；找不到相应运行段时也可能出现 `none`。
 任意多级 `nested_bc(inputs, strength_fn=None)` 从大级别到小级别接收
 候选段链。默认按该级方向取同向 MACD 柱面积，上涨为正、下跌为负。也可注入 `strength_fn(bars, move)`。
 区间不嵌套、未创新极值或力度未衰减等都会使链断开；结果 `complete`
-表示给定比较链成立。只有最内候选段的 `end_price` 或 `end_value`
+表示给定比较链成立。任一对照段或候选段显式未完成时，可跟踪各重力度，
+`turn_dt` 和 `turn_price` 均为空。其余情况下，只有最内候选段的 `end_price` 或 `end_value`
 等于该方向极值时才记录 `turn_dt`。只有高低区间时仍有 `turn_price`，
 段尾时间见 `levels[-1].end_dt`。`BcNestInput.center` 仅用于记录，中枢因果关系和
 趋势前提需要调用方核对。
@@ -991,8 +992,8 @@ DIF、DEA 各自最高值，下跌比较各自最低值。以 B 中双线最接�
 `zero_axis_ratio` 调整，原文没有该数值。单中枢盘整背驰、未完成走势、
 内部极值发生时间未知等不输出。基础类型真实性、供应版本和
 复权价格坐标仍由输入负责；EMA 暖机从所给历史第一根开始。
-本辅助入口的新极值相对末中枢波动比较，并要求极值位于离开段端点；
-严格入口另检查全趋势的先验极值，不能互相替代。
+辅助和严格扫描均以本趋势离开前全部单元为极值参照。离开段须含
+末中枢的三类回试并在端点创出新极值。MACD 减弱不能补足结构条件。
 入参 `zero_axis_ratio` 是筛选阈值；`FirstPoint.zero_axis_ratio` 则记录
 B 窗口实测的 `min(max(abs(DIF), abs(DEA)) / close)`，两者不可混为同一个值。
 
@@ -1030,6 +1031,7 @@ print(chain.formations)
 | 原因示例 | 阅读口径 |
 |---|---|
 | `not_trend` | 已完成类型不是趋势，不属于该入口的趋势一类候选问题 |
+| `no_third_point_in_leave` | 离开段缺少末枢三类回试，不能据此给出趋势一类点 |
 | `waiting_price_evidence` | 所需末端行情尚未到达，等待价格证据 |
 | `internal_extreme_time_unknown`、`zero_width_center` | 现有输入不能定位或表达，保留证据缺口 |
 | `no_zero_axis_pull`、`area_not_positive_and_weaker` | 当前参数下 MACD 辅助条件未通过，不等于严格背驰已被否定 |
@@ -1156,7 +1158,11 @@ force_method=None)`（课61区间套定位/课27定理）返回 `StrictChain`：
 力度减弱但极值位于段内时为 `internal_extreme_time_unknown`，停止定位，
 不算力度否决。各层 `dt` 和 `price` 分别记录段尾时间及全段极值，
 二者不保证同时出现。非空层的确认时间同时受上游证据约束。
-`complete` 为最内一重 bc（区间套定位完成）；`break_depth=0` 表示
+父级仍为候选或证据不足时，可在 `levels` 查看细级比较。父级为
+`confirmed` 且至少提供一层细级、所有声明层都为 `bc`，才有
+`complete=True` 和最内层候选坐标。任一层缺证或被否决时，两项坐标
+均为空。整链比较通过仅缩小候选范围，后续走势需另行观察。
+`break_depth=0` 表示
 父级已否决（`parent_rejected`）；第 k 重单元须与第 k-1 重背驰段
 区间时间首尾相等（否则 `not_covered`），端点价格须对齐（否则报
 价格坐标契约错误）。

@@ -451,10 +451,15 @@ class TestStrictNestedChain(unittest.TestCase):
                             (67.8, 66.8, 2), (66.8, 67.5, 2), (67.5, 65, 3)],
                            'tick', T + timedelta(hours=275))
 
+    @staticmethod
+    def confirmed_parent(units, now):
+        return scan_strict_divergence(
+            units, now, 'main', lambda a, b: (10, 5), 'unit_travel').results[0]
+
     def test_bc_chain_completes_with_injected_force(self):
-        """重2力度减弱bc: 转折定位在该重背驰段终点与极值价格。"""
+        """父级与重2均通过，候选极值定位在该重背驰段终点与极值价格。"""
         units, now = sample()
-        r = scan_strict_divergence(units, now, 'main').results[0]
+        r = self.confirmed_parent(units, now)
         sub = self.sub_units()
         chain = strict_nested_chain(r, units, [('sub', sub)], now,
                                     force_fn=lambda ref, lv: (10.0, 5.0),
@@ -503,7 +508,7 @@ class TestStrictNestedChain(unittest.TestCase):
     def test_valid_numeric_pairs_and_callback_errors_remain_distinct(self):
         """合法有序值保持;返回None仍缺证据,方法自身异常不被吞成缺证据。"""
         units, now = sample()
-        parent = scan_strict_divergence(units, now, 'main').results[0]
+        parent = self.confirmed_parent(units, now)
         for value in [(10, 5), [10., 5.], np.array([10., 5.]),
                       (Fraction(2, 3), Fraction(1, 3)), (0, -1), (-1, -2), (0, 0), None]:
             chain = strict_nested_chain(parent, units, [('sub', self.sub_units())], now,
@@ -569,20 +574,21 @@ class TestStrictNestedChain(unittest.TestCase):
     def test_force_unavailable_descends(self):
         """方法对该输入不可用登记证据不足, 同样继续下探。"""
         units, now = sample()
-        r = scan_strict_divergence(units, now, 'main').results[0]
+        r = self.confirmed_parent(units, now)
         chain = strict_nested_chain(
             r, units, [('sub', self.sub_units()), ('tick', self.tick_units())],
-            now, force_fn=lambda ref, lv: None, force_method='macd_area')
+            now, force_fn=lambda ref, lv: None if ref[0].level == 'sub' else (2, 1),
+            force_method='macd_area')
         self.assertEqual([lv.status for lv in chain.levels],
-                         ['force_unavailable', 'force_unavailable'])
+                         ['force_unavailable', 'bc'])
         self.assertEqual([lv.force_method for lv in chain.levels],
                          ['macd_area', 'macd_area'])
         self.assertFalse(chain.complete)
 
     def test_double_layer_bc_chain_locates_turn_at_innermost(self):
-        """双层bc链: 转折取最内重背驰段终点与极值(课61逐重嵌套)。"""
+        """双层bc链: 候选坐标取最内重背驰段终点与极值(课61逐重嵌套)。"""
         units, now = sample()
-        r = scan_strict_divergence(units, now, 'main').results[0]
+        r = self.confirmed_parent(units, now)
         tick = self.tick_units()
         chain = strict_nested_chain(
             r, units, [('sub', self.sub_units()), ('tick', tick)], now,
@@ -598,10 +604,10 @@ class TestStrictNestedChain(unittest.TestCase):
                          (('t0',), ('t5',)))
         self.assertGreaterEqual(chain.confirmed_dt, tick[5].confirmed_dt)
 
-    def test_inner_rejection_keeps_outer_turn(self):
-        """重3力度不减否决该重, 转折仍取最内bc重(重2)定位。"""
+    def test_inner_rejection_keeps_outer_evidence(self):
+        """重3否决后仅保留重2局部证据。"""
         units, now = sample()
-        r = scan_strict_divergence(units, now, 'main').results[0]
+        r = self.confirmed_parent(units, now)
         sub = self.sub_units()
         values = [(10.0, 5.0), (0.5, 3.0)]
         calls = []
@@ -619,13 +625,14 @@ class TestStrictNestedChain(unittest.TestCase):
         self.assertEqual((chain.break_depth, chain.break_reason),
                          (2, 'force_not_declining'))
         self.assertFalse(chain.complete)
-        self.assertEqual((chain.turn_dt, chain.turn_price),
+        self.assertEqual((chain.turn_dt, chain.turn_price), (None, None))
+        self.assertEqual((chain.levels[0].dt, chain.levels[0].price),
                          (sub[5].end_dt, 65.0))
         self.assertEqual((chain.levels[1].force_reference,
                           chain.levels[1].force_leave), (0.5, 3.0))
 
-    def test_candidate_parent_chain_locates_turn_now(self):
-        """开放尾部候选可当下定位: 重2bc链在候选父级上成立(课61)。"""
+    def test_candidate_parent_allows_local_comparison(self):
+        """课61允许当下观察，子层减弱不能将父级候选升级。"""
         units, _ = sample()
         scan = scan_strict_divergence(units, units[14].confirmed_dt, 'main')
         r = scan.results[0]
@@ -635,8 +642,10 @@ class TestStrictNestedChain(unittest.TestCase):
                                     units[14].confirmed_dt,
                                     force_fn=lambda ref, lv: (10.0, 5.0),
                                     force_method='unit_travel')
-        self.assertTrue(chain.complete)
-        self.assertEqual(chain.turn_price, 65.0)
+        self.assertEqual(chain.levels[0].status, 'bc')
+        self.assertEqual(chain.levels[0].price, 65.0)
+        self.assertFalse(chain.complete)
+        self.assertEqual((chain.turn_dt, chain.turn_price), (None, None))
         self.assertIsNone(chain.break_depth)
 
     def test_no_new_extreme_rejects_sub_level(self):
@@ -720,8 +729,8 @@ class TestStrictNestedChain(unittest.TestCase):
         candidate = scan(early)
         old = strict_nested_chain(candidate, units, [('sub', sub)], early,
                                   lambda a, b: (2, 1), 'example')
-        self.assertTrue(old.complete)
-        self.assertEqual(old.turn_price, 67)
+        self.assertFalse(old.complete)
+        self.assertEqual((old.levels[0].status, old.levels[0].price), ('bc', 67))
         rejected = scan(late)
         self.assertEqual(rejected.divergence_id, candidate.divergence_id)
         self.assertEqual(rejected.reason, 'open_force_exceeded')
@@ -787,7 +796,7 @@ class TestStrictNestedChain(unittest.TestCase):
     def test_future_parent_result_is_rejected_before_child_evaluation(self):
         """c已可见时，父级仍可能等待后继证明。"""
         units, now = sample()
-        result = scan_strict_divergence(units, now, 'main').results[0]
+        result = self.confirmed_parent(units, now)
         before = result.confirmed_dt - timedelta(microseconds=1)
         self.assertLessEqual(units[14].confirmed_dt, before)
         calls = []
@@ -835,7 +844,7 @@ class TestStrictNestedChain(unittest.TestCase):
     def test_chain_to_dict_roundtrip(self):
         """存档格式: 层级嵌套转列表, 时间转字符串, 区间转列表。"""
         units, now = sample()
-        r = scan_strict_divergence(units, now, 'main').results[0]
+        r = self.confirmed_parent(units, now)
         chain = strict_nested_chain(r, units, [('sub', self.sub_units())],
                                     now, force_fn=lambda ref, lv: (10.0, 5.0),
                                     force_method='unit_travel')

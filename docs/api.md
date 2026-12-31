@@ -219,7 +219,7 @@ docstring 与模块测试。
 
 | 产生者 | 载体 | 值域 |
 |---|---|---|
-| `scan_first_points` | `exclusions` 每项 `(move_id, 原因码)` | `not_trend` / `no_comparable_center_tail` / `no_directional_compare_legs` / `center_waves_overlap` / `no_new_extreme` / `internal_extreme_time_unknown` / `waiting_price_evidence` / `area_not_positive_and_weaker` / `no_zero_axis_pull` / `zero_width_center` |
+| `scan_first_points` | `exclusions` 每项 `(move_id, 原因码)` | `not_trend` / `no_comparable_center_tail` / `no_directional_compare_legs` / `center_waves_overlap` / `no_new_extreme` / `internal_extreme_time_unknown` / `no_third_point_in_leave` / `waiting_price_evidence` / `area_not_positive_and_weaker` / `no_zero_axis_pull` / `zero_width_center` |
 | `scan_strict_divergence` | `skipped` 每项 `(move_id, 原因码)`；`results[].reason` | skipped：`not_trend` / `no_matching_decomposition` / 完成项评估原因；result reason：`force_missing` / `force_unavailable`（证据不足）/ `force_not_declining`（否决）/ `force_decline`（成立）/ `trend_open`（开放尾部）/ `open_force_exceeded`（开放段力度超过对照）等 |
 | `strict_nested_chain` | `levels[].status` | `bc` / `internal_extreme_time_unknown` / `no_new_extreme` / `force_not_declining` / `force_missing` / `force_unavailable` / `no_sub_center` / `no_compare_legs` / `not_covered` |
 | `nested_bc` | `levels[].reason` | `REASON_*` 六常量 |
@@ -349,11 +349,15 @@ docstring 与模块测试。
 `price` 仍为全段极值。力度减弱但末价未达到极值时，该层返回
 `internal_extreme_time_unknown`，不作为 `turn_dt/turn_price` 的来源。
 非空层的 `confirmed_dt` 包含父级及已消费上游层的确认时间。
-`nested_bc` 的 `complete` 表示比较通过，`turn_dt` 仅在最内层
+整链 `complete=True` 需父级 `confirmed` 且声明至少一层细级、逐层均为
+`bc`，否则两个 `turn_*` 均为 None。可通过 `levels` 单独读取局部比较。
+`nested_bc` 的 `complete` 只表示比较通过。任一比较段显式未完成时
+两个坐标均为空。其余情形下，`turn_dt` 仅在最内层
 提供的 `end_price` 或 `end_value` 达到对应极值时有值。
 
 1.3.0 起，`FirstPoint.method` 可取 `macd_area` 或 `macd_lines`。
-两条路径都要求 B 双线回零。面积减弱优先，双线分支保留实测面积，
+两条路径都要求 B 双线回零。离开段须超越本趋势此前极值并含末枢三类回试，
+缺少回试时在 `exclusions` 记录 `no_third_point_in_leave`。面积减弱优先，双线分支保留实测面积，
 不保证 `leave_area < reference_area`。两种证据均不足时沿用
 `area_not_positive_and_weaker` 排除码。详见[使用指南](usage.md)。
 

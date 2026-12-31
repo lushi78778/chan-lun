@@ -34,6 +34,13 @@ class TestAutomaticFirstChain(unittest.TestCase):
             self.assertGreater(point.confirmed_dt,point.dt)
             self.assertEqual(point.method,'macd_area')
 
+            # 课37：连续同向离开虽有面积减弱，但没有末枢三类回试。
+            prices = PRICES[:13] + [67, 60, 71, 65]
+            u,b,now=sample([200-p for p in prices] if mirror else prices)
+            scan = scan_first_points(u,b,now,'main')
+            self.assertEqual(scan.points, [])
+            self.assertEqual(scan.exclusions[0][1], 'no_third_point_in_leave')
+
             # 课27：价格创新极值、双线未创新极值，即使面积未减弱仍有辅助信号。
             prices = PRICES[:12] + [73, 67, 69, 51] + PRICES[16:]
             u,b,now=sample([200-p for p in prices] if mirror else prices)

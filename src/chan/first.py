@@ -84,7 +84,23 @@ def _tail(units, span, direction):
     return None
 
 
-def _new_extreme_state(leave, kind, prior_high, prior_low):
+def check_leave_third(leave, kind):
+    """c内末中枢次级别三类买卖点判定(课37; 课20三类口径)。
+
+    c由末中枢最后回抽之后的单元组成(_tail保证末中枢覆盖区间内
+    其后无反向单元), c内反向单元不与末中枢区间重叠(重叠则该单元
+    延伸覆盖或触发提前完成切分), 其前一单元端点必在区间外, 故
+    恰构成"离开结束于区间外+首次回试不重回"的三类结构, 触沿不
+    发生。返回c是否含三类回试。
+    """
+    opposite = 'down' if kind == 'up' else 'up'
+    for unit in leave:
+        if _net(unit) == opposite:
+            return True
+    return False
+
+
+def _new_extreme_state(leave, kind, prior):
     """新极值条件(课37/61): c极值超越先验极值为made, c端点即
     极值为at_endpoint; 端点非极值时单元级数据不能定位极值发生
     时刻, 由调用方登记待判, 不把净端点叫背驰极值。
@@ -92,9 +108,9 @@ def _new_extreme_state(leave, kind, prior_high, prior_low):
     price = _price(leave[-1].end_price)
     if kind == 'up':
         extreme = max(_price(u.high) for u in leave)
-        return extreme > prior_high, price == extreme
+        return extreme > max(_price(u.high) for u in prior), price == extreme
     extreme = min(_price(u.low) for u in leave)
-    return extreme < prior_low, price == extreme
+    return extreme < min(_price(u.low) for u in prior), price == extreme
 
 
 def _trend_waves(units, spans, direction):
@@ -115,7 +131,7 @@ def _trend_waves(units, spans, direction):
         ranges.append((min(u.low for u in wave), max(u.high for u in wave)))
     separated = all(low > prev_high if direction == 'up' else high < prev_low
                     for (prev_low, prev_high), (low, high) in zip(ranges, ranges[1:]))
-    return ends[-2], ends[-1], separated, ranges[-1]
+    return ends[-2], ends[-1], separated
 
 
 def _lines_hold(dif, dea, sign, a, b, pull, c0, c1):
@@ -142,7 +158,8 @@ def scan_first_points(units, bars, as_of, level, zero_axis_ratio=0.005):
     <=zero_axis_ratio(默认0.5%, 可配置, 原文没有数值)。A/C面积用
     同方向柱的正幅值用math.fsum求和, 区间(start,end], 共用端点不重复计数。
     对已计算浮点柱保留小项贡献，不随内置sum的解释器版本改变。
-    完成趋势、中枢波动严格分离、同向比较段、新极值及B回零为前提。
+    完成趋势、中枢波动严格分离、同向比较段及B回零为前提。
+    课37要求离开段含末枢三类回试并刷新本趋势极值。
     优先记录同向正面积减弱(macd_area)。否则按课27比较双线各自
     极值(macd_lines)，两条线都须满足，等值算未创新极值。
     端点不在行情显式报错。走势极值不要求等于
@@ -184,7 +201,7 @@ def scan_first_points(units, bars, as_of, level, zero_axis_ratio=0.005):
         if waves is None:
             excluded.append((trend.move_id, 'no_comparable_center_tail'))
             continue
-        prev_end, last_end, separated, (c_low, c_high) = waves
+        prev_end, last_end, separated = waves
         reference = prefix[prev_end+1:last[0]]
         leave = prefix[last_end+1:move.seg_end+1]
         if not reference or not leave or _net(reference[0]) != trend.kind:
@@ -195,7 +212,8 @@ def scan_first_points(units, bars, as_of, level, zero_axis_ratio=0.005):
         if not separated:
             excluded.append((trend.move_id, 'center_waves_overlap'))
             continue
-        made, at_endpoint = _new_extreme_state(leave, trend.kind, c_high, c_low)
+        prior = prefix[move.seg_start:last_end+1]
+        made, at_endpoint = _new_extreme_state(leave, trend.kind, prior)
         if not made:
             excluded.append((trend.move_id, 'no_new_extreme'))
             continue
@@ -204,6 +222,9 @@ def scan_first_points(units, bars, as_of, level, zero_axis_ratio=0.005):
             continue  # 内部极值不猜发生时刻, 不把净端点叫背驰极值。
         if _net(leave[-1]) != trend.kind:
             excluded.append((trend.move_id, 'no_directional_compare_legs'))
+            continue
+        if not check_leave_third(leave, trend.kind):
+            excluded.append((trend.move_id, 'no_third_point_in_leave'))
             continue
         price = _price(leave[-1].end_price)
         boundaries = [reference[0].start_dt, reference[-1].end_dt,
