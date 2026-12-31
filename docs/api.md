@@ -313,6 +313,11 @@ docstring 与模块测试。
 时按首次满足条件的可见批次发出一次 `expanded_up`，来源快照取截至该批
 的最新版本，允许波动交集退化为一点。原形成事件保持不变。
 
+1.3.0 起，`FirstPoint.method` 可取 `macd_area` 或 `macd_lines`。
+两条路径都要求 B 双线回零。面积减弱优先，双线分支保留实测面积，
+不保证 `leave_area < reference_area`。两种证据均不足时沿用
+`area_not_positive_and_weaker` 排除码。详见[使用指南](usage.md)。
+
 1.3.0 起，`scan_strict_divergence` 与 `scan_first_points` 要求整段走势
 每对相邻同级中枢的波动均沿趋势方向严格分离。任一对触及或重叠时，
 严格扫描对完成项返回 `rejected/center_waves_overlap`，开放项计入

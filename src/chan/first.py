@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 """自动趋势一类候选(课24/27/101), 保守完成确认与MACD辅助证据。
 
-课24明确MACD方法“不绝对精确”: B把双线拉回零轴附近, C完成时
-同方向柱面积小于A。这里A取最后两中枢的连接段、C取最后离开段;
+课24、27: B把双线拉回零轴附近。C完成时同方向柱面积小于A,
+或黄白线再沿原方向运动而不创新极值。A取末两中枢连接段、C取最后离开段;
 课27排除单中枢盘整背驰。输入为真实已完成的相邻次级走势, 先用
 confirm_level_up生成完成趋势; 不能把单笔、末段或历史端点当确认。
 只覆盖能从f2追溯所有相邻中枢波动严格同向分离及同向连接/离开段的
-保守子集。输出method=macd_area, 是辅助候选, 不是严格背驰证明。
+保守子集。输出method=macd_area或macd_lines, 是辅助候选, 不是严格背驰证明。
 """
 from collections import namedtuple
 import json
@@ -105,6 +105,20 @@ def _trend_waves(units, spans, direction):
     return ends[-2], ends[-1], separated, ranges[-1]
 
 
+def _lines_hold(dif, dea, sign, a, b, pull, c0, c1):
+    """课27：回零后双线再次同向运行，均未超过A段各自极值。
+
+    方向归一后比较 (start,end] 的最大值。C须回到原方向一侧且超过
+    B回零时的同线读数，排除零线走平或仅沿用B段残值的情形。
+    """
+    for line in (dif, dea):
+        prev = max(sign * v for v in line[a+1:b+1])
+        current = max(sign * v for v in line[c0+1:c1+1])
+        if not max(0, sign * line[pull]) < current <= prev:
+            return False
+    return True
+
+
 def scan_first_points(units, bars, as_of, level, zero_axis_ratio=0.005):
     """从已确认次级类型自动构造MACD辅助一类候选, 买卖镜像。
 
@@ -115,8 +129,10 @@ def scan_first_points(units, bars, as_of, level, zero_axis_ratio=0.005):
     <=zero_axis_ratio(默认0.5%, 可配置, 原文没有数值)。A/C面积用
     同方向柱的正幅值用math.fsum求和, 区间(start,end], 共用端点不重复计数。
     对已计算浮点柱保留小项贡献，不随内置sum的解释器版本改变。
-    无完成趋势、严格分离中枢、同向比较段、新极值、零轴回拉或正
-    面积减弱则不输出。端点不在行情显式报错。走势极值不要求等于
+    完成趋势、中枢波动严格分离、同向比较段、新极值及B回零为前提。
+    优先记录同向正面积减弱(macd_area)。否则按课27比较双线各自
+    极值(macd_lines)，两条线都须满足，等值算未创新极值。
+    端点不在行情显式报错。走势极值不要求等于
     对应行情close; 同标的/复权坐标由调用方保证。
 
     zero_axis_ratio入参为筛选阈值; FirstPoint同名字段记录B区间
@@ -184,9 +200,13 @@ def scan_first_points(units, bars, as_of, level, zero_axis_ratio=0.005):
         sign = 1 if up else -1
         area_a = _positive_area(hist[a+1:b+1], sign)
         area_c = _positive_area(hist[c0+1:c1+1], sign)
-        zero = min(max(abs(float(dif[i])), abs(float(dea[i])))/rows[i]['close']
-                   for i in range(z0, z1+1))
-        if not 0 < area_c < area_a:
+        zero, pull = min((max(abs(float(dif[i])), abs(float(dea[i])))/rows[i]['close'], i)
+                         for i in range(z0, z1+1))
+        if 0 < area_c < area_a:
+            method = 'macd_area'
+        elif _lines_hold(dif, dea, sign, a, b, pull, c0, c1):
+            method = 'macd_lines'
+        else:
             excluded.append((trend.move_id, 'area_not_positive_and_weaker'))
             continue
         if zero > ratio:
@@ -202,5 +222,5 @@ def scan_first_points(units, bars, as_of, level, zero_axis_ratio=0.005):
         out.append(FirstPoint(identity, 'sell1' if up else 'buy1', level,
                              visible[0].level, leave[-1].end_dt, price, known,
                              trend.move_id, center, tuple(u.move_id for u in reference),
-                             tuple(u.move_id for u in leave), area_a, area_c, zero, 'macd_area'))
+                             tuple(u.move_id for u in leave), area_a, area_c, zero, method))
     return FirstPointScan(out, tuple(excluded), len(completed))

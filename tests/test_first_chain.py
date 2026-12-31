@@ -34,6 +34,15 @@ class TestAutomaticFirstChain(unittest.TestCase):
             self.assertGreater(point.confirmed_dt,point.dt)
             self.assertEqual(point.method,'macd_area')
 
+            # 课27：价格创新极值、双线未创新极值，即使面积未减弱仍有辅助信号。
+            prices = PRICES[:12] + [73, 67, 69, 51] + PRICES[16:]
+            u,b,now=sample([200-p for p in prices] if mirror else prices)
+            point, = find_first_points(u,b,now,'main')
+            self.assertEqual(point.kind,'sell1' if mirror else 'buy1')
+            self.assertEqual(point.method,'macd_lines')
+            self.assertGreater(point.leave_area, point.reference_area)
+            self.assertEqual(find_first_points(u,b,now,'main',0), [])
+
     def test_small_area_bars_can_decide_decline_at_large_magnitude(self):
         """同向面积的两根小柱仍须计入，不能把真实减弱误判为等强。"""
         for mirror in (False, True):
