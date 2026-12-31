@@ -219,7 +219,16 @@ class TestChain(unittest.TestCase):
         inputs[-1].cand_move = provisional(*move, False)
         pending = nested_bc(inputs, strength_fn=fn)
         self.assertTrue(pending.complete)
-        self.assertEqual((pending.turn_dt, pending.turn_price), (None, None))
+        self.assertEqual((pending.turn_dt, pending.turn_price), (st.turn_dt, st.turn_price))
+
+        # 开放外层等强不否决，内层仍可定位；超过后撤销。
+        outer = inputs[0]
+        outer.cand_move = provisional(*outer.cand_move, 12.5, False)
+        for strength, reason, price in [(3, "equal_pending", 12.5), (4, "stronger", None)]:
+            state = nested_bc(inputs, lambda bars, m: strength if m is outer.cand_move else fn(bars, m))
+            self.assertFalse(state.complete)
+            self.assertEqual(state.break_reason, reason)
+            self.assertEqual(state.turn_price, price)
 
     def test_second_level_breaks(self):
         # 第 2 重力度更强 -> 链在第 2 重断裂, 第 1 重保留成立

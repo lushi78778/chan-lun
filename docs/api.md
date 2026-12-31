@@ -35,7 +35,7 @@
 - 输入被修订、参数改变、未完成尾部按新证据演进，按既有输入版本和时间
   契约解释；它们与同一输入的实现回归分别记录。
 
-公开 = 出现在 `chan.__all__`（1.1.0 起 187 项，原 185 项保留）。模块 `__all__`
+公开 = 出现在 `chan.__all__`（1.3.0 起 188 项，原 187 项保留）。模块 `__all__`
 与包级保持同步，由契约测试检查。
 
 ## 2. 公开入口分层
@@ -191,7 +191,7 @@ docstring 与模块测试。
 
 | 常量 | 值 | 用途 |
 |---|---|---|
-| `REASON_BC` / `REASON_STRONGER` / `REASON_NO_EXTREME` / `REASON_WEAK_SIGN` / `REASON_NOT_NESTED` / `REASON_EMPTY` | `bc` / `stronger` / `no_new_extreme` / `weak_sign` / `not_nested` / `empty` | `nested_bc` 各级判定原因 |
+| `REASON_BC` / `REASON_STRONGER` / `REASON_NO_EXTREME` / `REASON_WEAK_SIGN` / `REASON_NOT_NESTED` / `REASON_EMPTY` / `REASON_EQUAL_PENDING` | `bc` / `stronger` / `no_new_extreme` / `weak_sign` / `not_nested` / `empty` / `equal_pending` | `nested_bc` 各级判定原因 |
 | `TURN_BREAK` / `TURN_EXPANSION` / `TURN_SUB_FLOOR` | `turn` / `expansion` / `sub_floor` | 背驰后首波触及范围 |
 | `TURN_CANDIDATES` | `['consolidation', 'counter_trend']` | 原走势完成后的两种转折方向，不含末枢扩展 |
 | `STAGE_WITHIN` / `STAGE_STRONG` / `STAGE_SUB_BS3` / `STAGE_BREAKOUT` | `within` / `strong` / `sub_bs3` / `breakout` | 小转大四阶段 |
@@ -222,7 +222,7 @@ docstring 与模块测试。
 | `scan_first_points` | `exclusions` 每项 `(move_id, 原因码)` | `not_trend` / `no_comparable_center_tail` / `no_directional_compare_legs` / `center_waves_overlap` / `no_new_extreme` / `internal_extreme_time_unknown` / `no_third_point_in_leave` / `waiting_price_evidence` / `area_not_positive_and_weaker` / `no_zero_axis_pull` / `zero_width_center` |
 | `scan_strict_divergence` | `skipped` 每项 `(move_id, 原因码)`；`results[].reason` | skipped：`not_trend` / `no_matching_decomposition` / 完成项评估原因；result reason：`force_missing` / `force_unavailable`（证据不足）/ `force_not_declining`（否决）/ `force_decline`（成立）/ `trend_open`（开放尾部）/ `open_force_exceeded`（开放段力度超过对照）等 |
 | `strict_nested_chain` | `levels[].status` | `bc` / `internal_extreme_time_unknown` / `no_new_extreme` / `force_not_declining` / `force_missing` / `force_unavailable` / `no_sub_center` / `no_compare_legs` / `not_covered` |
-| `nested_bc` | `levels[].reason` | `REASON_*` 六常量 |
+| `nested_bc` | `levels[].reason` | `REASON_*` 七常量 |
 | `ma_point_state`（1.1.0） | `reasons` 有序元组，序列化为列表 | `no_visible_bars` / `ma_unavailable` / `reference_missing` / `kiss_missing` 为缺证据；`kiss_not_continuation` / `kiss_count_below_two` / `area_closed` / `price_not_trending` / `average_not_weaker` / `stretch_not_shortening` 表示本组合相应条件不满足，不判精确理论点位不存在 |
 
 原因码字符串值属于冻结契约；新增码须排版本登记。
@@ -350,9 +350,14 @@ docstring 与模块测试。
 `internal_extreme_time_unknown`，不作为 `turn_dt/turn_price` 的来源。
 非空层的 `confirmed_dt` 包含父级及已消费上游层的确认时间。
 整链 `complete=True` 需父级 `confirmed` 且声明至少一层细级、逐层均为
-`bc`，否则两个 `turn_*` 均为 None。可通过 `levels` 单独读取局部比较。
-`nested_bc` 的 `complete` 只表示比较通过。任一比较段显式未完成时
-两个坐标均为空。其余情形下，`turn_dt` 仅在最内层
+`bc`。当下定位单独判断。父级已创新极值，各已比较离开段极值均在
+共同端点且无否决时，`turn_dt/turn_price` 取最深的 `bc` 层。
+父级开放、缺力度或更细窗口尚不可用时仍可有候选。无可定位层则均为空。
+
+`nested_bc` 的 `complete` 只表示比较通过。显式开放的候选段等强时
+该层 `bc=False`，原因 `equal_pending`，继续下探。未被否决时
+`break_level=None`，`break_reason=equal_pending`，`complete=False`。
+对照段均已固定且最内层通过时可返回候选价格，`turn_dt` 仅在最内层
 提供的 `end_price` 或 `end_value` 达到对应极值时有值。
 
 1.3.0 起，`FirstPoint.method` 可取 `macd_area` 或 `macd_lines`。

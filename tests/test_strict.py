@@ -584,6 +584,7 @@ class TestStrictNestedChain(unittest.TestCase):
         self.assertEqual([lv.force_method for lv in chain.levels],
                          ['macd_area', 'macd_area'])
         self.assertFalse(chain.complete)
+        self.assertEqual((chain.turn_dt, chain.turn_price), (units[14].end_dt, 65))
 
     def test_double_layer_bc_chain_locates_turn_at_innermost(self):
         """双层bc链: 候选坐标取最内重背驰段终点与极值(课61逐重嵌套)。"""
@@ -645,8 +646,13 @@ class TestStrictNestedChain(unittest.TestCase):
         self.assertEqual(chain.levels[0].status, 'bc')
         self.assertEqual(chain.levels[0].price, 65.0)
         self.assertFalse(chain.complete)
-        self.assertEqual((chain.turn_dt, chain.turn_price), (None, None))
+        self.assertEqual((chain.turn_dt, chain.turn_price), (units[14].end_dt, 65))
         self.assertIsNone(chain.break_depth)
+        # 请求更深窗口但尚未覆盖，不抹去已可见的候选。
+        pending = strict_nested_chain(r, units, [('sub', self.sub_units()), ('tick', [])],
+                                      units[14].confirmed_dt, lambda a, b: (2, 1), 'example')
+        self.assertEqual(pending.levels[-1].status, 'not_covered')
+        self.assertEqual((pending.complete, pending.turn_price), (False, 65))
 
     def test_no_new_extreme_rejects_sub_level(self):
         """课61: 子级未创新低即否决该重背驰段假设(候选父级可达)。"""
@@ -730,6 +736,7 @@ class TestStrictNestedChain(unittest.TestCase):
         old = strict_nested_chain(candidate, units, [('sub', sub)], early,
                                   lambda a, b: (2, 1), 'example')
         self.assertFalse(old.complete)
+        self.assertEqual((old.turn_dt, old.turn_price), (units[12].end_dt, 67))
         self.assertEqual((old.levels[0].status, old.levels[0].price), ('bc', 67))
         rejected = scan(late)
         self.assertEqual(rejected.divergence_id, candidate.divergence_id)

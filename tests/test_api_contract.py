@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
 import pandas as pd  # noqa: E402
 import chan  # noqa: E402
 
-#: 包级 __all__ 冻结快照(1.1.0: 187 项; 原185项保留)。
+#: 包级 __all__ 冻结快照(1.3.0: 188 项，原187项保留)。
 FROZEN_EXPORTS = [
     "ALIGN_DOWN", "ALIGN_UP", "AnalysisResult", "AvailableSnapshot",
     "BAR_KEYS", "BI", "BI_STANDARD_106", "BI_STANDARD_81",
@@ -36,7 +36,7 @@ FROZEN_EXPORTS = [
     "NestBcState", "NewBar", "OSC_UPGRADE_N", "ObservationChange",
     "OscReport", "POWER_NEUTRAL", "POWER_SEVERE", "POWER_STRONG",
     "POWER_WEAK", "PointChain", "PointContext", "REASON_BC",
-    "REASON_EMPTY", "REASON_NOT_NESTED", "REASON_NO_EXTREME",
+    "REASON_EMPTY", "REASON_EQUAL_PENDING", "REASON_NOT_NESTED", "REASON_NO_EXTREME",
     "REASON_STRONGER", "REASON_WEAK_SIGN", "ReplaySnapshot", "Round",
     "RoundChain", "SEVERITY_RANKS", "STAGE_BREAKOUT", "STAGE_STRONG",
     "STAGE_SUB_BS3", "STAGE_WITHIN", "STRICT_CANDIDATE",
@@ -118,6 +118,7 @@ FROZEN_CONSTANTS = {
     "REASON_WEAK_SIGN": "weak_sign",
     "REASON_NOT_NESTED": "not_nested",
     "REASON_EMPTY": "empty",
+    "REASON_EQUAL_PENDING": "equal_pending",
 }
 
 #: 核心链 to_dict 键集冻结快照(docs/api.md §5)。

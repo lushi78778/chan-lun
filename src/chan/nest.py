@@ -9,7 +9,7 @@ chan.nest —— 多级区间套定位(动力学, 课 61/37)
       离开段围绕同一中枢构成一重力度比较;
     - "都可以先假设是进入背驰段。而当走势实际走出来,一旦力度大于前者,
       那么就可以断定背驰段不成立"——离开段未走完前按背驰段假设跟踪,
-      力度不弱于对照段即证伪(实时判读由调用方按此立场使用本模块);
+      开放段等强时未见减弱，仍可下探，超过对照段才否决；
     - "背驰如果没有创新高,是不存在的"——创新高/新低是背驰存在前提;
     - "这种方法可以逐次下去,这就是区间套的定位方法,这方法,可以在当下
       精确地定位走势的转折点"——背驰段的背驰段的背驰段……逐级嵌套,
@@ -28,7 +28,7 @@ chan.nest —— 多级区间套定位(动力学, 课 61/37)
   本模块把固定两级(日线→30 分钟)的跨级别确认泛化为任意相邻级别的
   嵌套背驰段链: 调用方自大级别到小级别逐级给出"围绕同一中枢的
   对照段/候选段 + 该级别 K 线序列", 逐级判定背驰段是否成立。任何
-  一级被证伪(力度不弱于对照段/未创新高新低/柱面积符号异常/相邻
+  一级被证伪(力度超过对照段或完成后等强/未创新高新低/柱面积符号异常/相邻
   级别区间不嵌套)则链在该级断裂。课53: 全段极值不一定在段尾,
   只有已知最内一级端点价等于相应极值时才记录对应时刻。
 
@@ -53,6 +53,7 @@ __all__ = [
     "nested_bc",
     "REASON_BC",
     "REASON_STRONGER",
+    "REASON_EQUAL_PENDING",
     "REASON_NO_EXTREME",
     "REASON_WEAK_SIGN",
     "REASON_NOT_NESTED",
@@ -62,7 +63,8 @@ __all__ = [
 
 # 各级判定返回原因
 REASON_BC = "bc"                    # 该重背驰段成立
-REASON_STRONGER = "stronger"        # 力度不弱于对照段, 背驰段不成立(课 61)
+REASON_STRONGER = "stronger"        # 力度超过对照段或完成后等强
+REASON_EQUAL_PENDING = "equal_pending"  # 开放段等强，继续观察
 REASON_NO_EXTREME = "no_new_extreme"  # 未创新高/新低, 背驰不存在(课 61)
 REASON_WEAK_SIGN = "weak_sign"      # 候选段柱面积符号与方向不符(动能异常)
 REASON_NOT_NESTED = "not_nested"    # 相邻级别候选段区间不嵌套(结构断裂)
@@ -136,8 +138,8 @@ class BcNestLevel(object):
 class NestBcState(object):
     """整条嵌套背驰段链的判定结果
 
-    complete=True 只表示各重比较通过。任一段显式未完成时不汇总坐标。
-    turn_price 为最内重候选极值,
+    complete=True 只表示各重比较通过。候选段可开放，对照段须已固定。
+    开放段等强时complete=False，若内层通过仍可给出其候选极值。
     turn_dt 仅在已知端点价达到该极值时记录, 不代替实际确认时间。
     """
 
@@ -183,7 +185,7 @@ def _judge_level(direction: str, ref_move: Any, cand_move: Any,
     规则(向上, 向下镜像):
       1. 未创新高(cand.high <= ref.high) -> 背驰不存在;
       2. 候选段柱面积符号与方向不符 -> 动能异常, 不判背驰;
-      3. 候选段力度不弱于对照段 -> 背驰段不成立; 反之背驰段成立。
+      3. 开放段等强待判，超过对照或完成后等强否决，减弱才通过。
       力度带符号: 上涨段红柱为正/下跌段绿柱为负, "更弱" = 面积
       绝对值更小 = 带符号值更接近 0(up: cand < ref; down:
       cand > ref)。
@@ -207,6 +209,8 @@ def _judge_level(direction: str, ref_move: Any, cand_move: Any,
     else:
         # 向下: 绿柱面积为负, 力度更强 = 更负
         stronger = cand_strength <= ref_strength
+    if cand_strength == ref_strength and not _complete_prefix((cand_move,)):
+        return {"bc": False, "reason": REASON_EQUAL_PENDING, "new_extreme": True}
     if stronger:
         # 课 61: "一旦力度大于前者,那么就可以断定背驰段不成立"
         return {"bc": False, "reason": REASON_STRONGER,
@@ -242,8 +246,10 @@ def nested_bc(inputs: List[BcNestInput],
         NestBcState:
           - 任一级证伪 -> complete=False, break_level/break_reason
             指出断裂位置(证伪级之后的更细级别无须再看);
-          - 全部比较通过时 complete=True。任一段显式未完成时只保留比较，
-            否则 turn_price 为最内一级候选极值。端点未证实时 turn_dt=None。
+          - 开放段等强仍下探，未被否决时 break_level=None，
+            break_reason=equal_pending，最内重通过仍可定位。
+          - 全部比较通过时 complete=True。对照段显式未完成时只保留比较。
+            开放候选段也可给出当下极值，端点未证实时 turn_dt=None。
             课27、61的区间套用于缩小候选范围，不推断走势终结。
 
     边界: inputs 为空 -> complete=False, break_reason=REASON_EMPTY。
@@ -287,17 +293,20 @@ def nested_bc(inputs: List[BcNestInput],
             start_dt=inp.cand_move.start_dt,
             end_dt=inp.cand_move.end_dt, zd=zd, zg=zg))
 
-        if not judged["bc"]:
+        if judged["reason"] == REASON_EQUAL_PENDING:
+            break_reason = REASON_EQUAL_PENDING
+        elif not judged["bc"]:
             break_level = lv
             break_reason = judged["reason"]
             break
         prev_cand = inp.cand_move
 
-    complete = break_level is None
+    complete = break_reason == REASON_BC
     turn_dt = None
     turn_price = None
-    if complete and all(len(_complete_prefix((item.ref_move, item.cand_move))) == 2
-                        for item in inputs):
+    # 课61允许离开段随观察前缀延伸，比较基准仍需固定。
+    if (break_level is None and levels[-1].bc
+            and all(_complete_prefix((item.ref_move,)) for item in inputs)):
         move = inputs[-1].cand_move
         turn_price = _move_extreme(move, inputs[-1].direction)
         endpoint = getattr(move, "end_price", None)

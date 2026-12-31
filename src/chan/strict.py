@@ -435,8 +435,8 @@ class StrictChain(namedtuple('StrictChainBase',
     levels/depth为已评估的重数(重2起)。complete要求父级confirmed
     且至少一重下探，所有声明的细级均为bc。break_depth为否决重数(0为父级
     parent_rejected, None为无否决), break_reason为否决码;
-    turn_dt/turn_price仅在整链比较通过时给出最内重候选极值坐标，
-    未通过时均为None。 confirmed_dt为整链所需证据的最晚确认时刻。
+    turn_dt/turn_price为当下可定位的最深bc层候选坐标，允许complete=False。
+    confirmed_dt为整链所需证据的最晚确认时刻。
     """
     __slots__ = ()
 
@@ -560,8 +560,10 @@ def strict_nested_chain(divergence, units, layers, as_of,
     force_missing/force_unavailable(力度证据缺失, 无否定证据
     继续下探)/no_sub_center/no_compare_legs/not_covered(窗口
     不可建立, 停止)。internal_extreme_time_unknown表示力度减弱但
-    极值在段内, 该重无法定位。未否决时可观察各重局部候选，
-    整链比较通过才汇总最内重坐标，不推断走势终结。父级已否决时break_depth=0/
+    极值在段内, 该重无法定位。父级开放或某重缺力度仍可定位；
+    须父级已创新极值且各比较段尾与极值相符。缺细级窗口保留已有
+    候选，否决则撤销。complete独立记录整链比较，不推断走势终结。
+    父级已否决时break_depth=0/
     parent_rejected, 重内否决时break_depth为该重重数;
     confirmed_dt不早于任何被消费证据。输入修订须使用独立输入
     版本, 不混用身份; 本入口不证明子单元识别正确, 真实性由
@@ -629,11 +631,19 @@ def strict_nested_chain(divergence, units, layers, as_of,
             if depth < len(layers) and leave:
                 interval = (leave[0].start_dt, leave[-1].end_dt,
                             leave[0].start_price, leave[-1].end_price)
-    # 课61允许待判时继续观察。局部减弱不能补齐上游证据或替代被否决的内层。
+    # 课61：65起可先假设，69未创新高不能定位。内层减弱不补齐父级证据。
     complete = (divergence.status == STRICT_CONFIRMED and bool(levels)
                 and len(levels) == len(layers)
                 and all(level.status == 'bc' for level in levels))
-    turn = levels[-1] if complete else None
+    turn = None
+    if break_depth is None and dict(divergence.conditions).get('new_extreme'):
+        extreme = min if direction == 'down' else max
+        prices = (u.low if direction == 'down' else u.high for u in parent_leave)
+        endpoint = _price(parent_leave[-1].end_price)
+        # 各重比较段共用右端点。不能用更细的力度补出段内极值时刻。
+        if (extreme(map(_price, prices)) == endpoint
+                and all(lv.price is None or lv.price == endpoint for lv in levels)):
+            turn = next((lv for lv in reversed(levels) if lv.status == 'bc'), None)
     stamps = [divergence.confirmed_dt] + [level.confirmed_dt
                                            for level in levels
                                            if level.confirmed_dt is not None]

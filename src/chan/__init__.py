@@ -74,7 +74,7 @@ from chan.turn import (TURN_BREAK, TURN_CANDIDATES, TURN_EXPANSION,
 from chan.minor_turn import (STAGE_BREAKOUT, STAGE_STRONG, STAGE_SUB_BS3,
                              STAGE_WITHIN, classify_minor_turn)
 from chan.nest import (BcNestInput, BcNestLevel, NestBcState,
-                       REASON_BC, REASON_EMPTY, REASON_NO_EXTREME,
+                       REASON_BC, REASON_EMPTY, REASON_EQUAL_PENDING, REASON_NO_EXTREME,
                        REASON_NOT_NESTED, REASON_STRONGER, REASON_WEAK_SIGN,
                        nested_bc)
 from chan.kiss import (ALIGN_DOWN, ALIGN_UP, KISS_FLY, KISS_LIP, KISS_WET,
@@ -176,7 +176,7 @@ __all__ = [
     "classify_minor_turn",
     # chan.nest 多级区间套定位(课 61/37)
     "BcNestInput", "BcNestLevel", "NestBcState", "nested_bc",
-    "REASON_BC", "REASON_STRONGER", "REASON_NO_EXTREME",
+    "REASON_BC", "REASON_STRONGER", "REASON_EQUAL_PENDING", "REASON_NO_EXTREME",
     "REASON_WEAK_SIGN", "REASON_NOT_NESTED", "REASON_EMPTY",
     # chan.kiss 均线吻系统(课 11/12)
     "KISS_FLY", "KISS_LIP", "KISS_WET", "ALIGN_UP", "ALIGN_DOWN",
