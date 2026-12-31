@@ -363,7 +363,7 @@ ma5=...)` 时，MA5 必须按每个包含组最后原始下标对齐。
 
 | 模块 | 入口 | 内容 |
 |---|---|---|
-| `bc` | `ema`、`macd_series`、`segment_area` | EMA、MACD 与段内柱面积 |
+| `bc` | `ema`、`macd_series`、`segment_area` | EMA、MACD 与段内柱净和 |
 | `bc` | `find_trend_bc`、`find_pan_bc` | 趋势/盘整背驰候选，可复用 `hist` |
 | `bs` | `find_buy_points`、`find_sell_points` | 第一、二、三类事件 |
 
@@ -371,14 +371,18 @@ MACD 返回 `(dif, dea, hist)`，`hist = 2 * (dif - dea)`。
 笔级趋势背驰只比较最后一对分离中枢之间的连接与末中枢之后的离开。
 两段均须有实际时间跨度，末笔须同趋势方向，既突破末中枢的 GG 或 DD，
 又刷新自该枢最近一次延伸或形成以来的同向笔端点极值。
-柱面积仍取闭区间带符号和，未验证课37要求的完整离开走势结构。
+第24课的同向柱可分成多组。上涨段只加正柱，下跌段只加负柱的幅值，
+中间的反向柱既不抵消也不截断。例如上涨段的柱值为 3、−5、3，力度
+为 6，公开统计函数 `segment_area` 仍返回净和 1。笔级两段均取闭区间，
+两段均需有同向柱才比较力度，缺少同向柱时不据此认定背驰。
+这项比较不验证课37要求的完整离开走势结构。
 
 `find_pan_bc` 合并连续同向笔后，比较相邻三段 A、B、C 中同向的 A 和 C。
 **归属看两个转折点**。按行情行序，A 的终点到 C 的起点须完整落在同一中枢的
 `[start_dt, end_dt]` 内，允许相等。A 可以从外部进入，C 可以向外突破。
 例如中枢覆盖第 11–13 号笔，10 与 12、12 与 14 均可比较；8 与 10、
 14 与 16 不能配给它。缺少必要端点或顺序不成立时跳过。后段还须创新极值、
-柱面积绝对值缩小并通过原有位置过滤 `max_dev=0.15`。
+同向柱幅值和严格缩小并通过原有位置过滤 `max_dev=0.15`。
 
 这是课27、53、61的笔级局部近似。这里的 B 是反向段，不能直接等同于课53
 `a+B+c` 中的完整中枢。接口不自动拼接任意多段的进出走势。
@@ -710,7 +714,7 @@ from chan import confirm_buy3_event_30m
 | `nested_bc`、`BcNestInput`、`BcNestLevel`、`NestBcState` | 任意多级候选段嵌套与力度判定 |
 
 固定 30m 确认使用段首末 DIF 摆动，端点各顺延两根 K 线吸收 EMA 惯性；
-MACD 柱面积只作参考。常见返回状态为 `confirmed/weak/no_exhaustion/broke/
+同向 MACD 柱面积只作参考。常见返回状态为 `confirmed/weak/no_exhaustion/broke/
 stale/no_data`；找不到相应运行段时也可能出现 `none`。
 `note` 给出解释，其他字段按判定路径提供，不能假定每次都有完整力度数据。
 
@@ -720,7 +724,7 @@ stale/no_data`；找不到相应运行段时也可能出现 `none`。
 容忍由 `weak_tol` 控制。二买采用 `pierce_tol`，不套用三买的离开段逻辑。
 
 任意多级 `nested_bc(inputs, strength_fn=None)` 从大级别到小级别接收
-候选段链；默认力度为 MACD 柱面积，也可注入 `strength_fn(bars, move)`。
+候选段链。默认按该级方向取同向 MACD 柱面积，上涨为正、下跌为负。也可注入 `strength_fn(bars, move)`。
 区间不嵌套、未创新极值或力度未衰减等都会使链断开；结果 `complete`
 表示给定证据链成立。`BcNestInput.center` 仅用于记录，中枢因果关系和
 趋势前提需要调用方核对。

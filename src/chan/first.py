@@ -10,11 +10,10 @@ confirm_level_up生成完成趋势; 不能把单笔、末段或历史端点当�
 """
 from collections import namedtuple
 import json
-import math
 
 from chan.availability import _available_bars
 from chan.bars import _bar_time, validate_bars
-from chan.bc import macd_series
+from chan.bc import _positive_area, macd_series
 from chan.completion import _visible_units, confirm_level_up
 from chan.recurse import _level_up_traced
 from chan.second import ConfirmedCenter, _price, _time
@@ -104,16 +103,6 @@ def _trend_waves(units, spans, direction):
     separated = all(low > prev_high if direction == 'up' else high < prev_low
                     for (prev_low, prev_high), (low, high) in zip(ranges, ranges[1:]))
     return ends[-2], ends[-1], separated, ranges[-1]
-
-
-def _positive_area(values, sign):
-    """同向浮点柱准确求和；正项溢出时保留原有inf/NaN比较语义。"""
-    terms = [max(sign * float(value), 0.0) for value in values]
-    try:
-        return math.fsum(terms)
-    except OverflowError:
-        # 使用完整序列保留溢出后的NaN，不对已消耗的迭代器回退求和。
-        return float(sum(terms))
 
 
 def scan_first_points(units, bars, as_of, level, zero_axis_ratio=0.005):

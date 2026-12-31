@@ -11,7 +11,7 @@ chan.bc —— 背驰识别(动力学, MACD 辅助)
     两段走势”。这里按笔级相邻三段筛选候选, 不自动确定完整走势级别。
 
   力度度量(课24 MACD 辅助): 段对应的 MACD 柱(hist=(DIF-DEA)*2)面积,
-  上涨段看红柱面积, 下跌段看绿柱面积; 简化: sum(hist) 的绝对值。
+  上涨段累计正柱，下跌段累计负柱幅值，跨过反向柱继续累加。
 
 MACD 为内置纯 numpy 实现(ema), 不依赖 TA-Lib。
 
@@ -20,6 +20,7 @@ MACD 为内置纯 numpy 实现(ema), 不依赖 TA-Lib。
 
 from __future__ import print_function
 
+import math
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -81,7 +82,7 @@ def _dt_index(bars: List[Dict[str, Any]]) -> Dict[str, int]:
 
 def segment_area(hist: Any, bars_index: Any, dt_map: Dict[str, int],
                  start_dt: Any, end_dt: Any) -> float:
-    """某段 [start_dt, end_dt] 的 MACD 柱面积(带符号 sum)
+    """某段 [start_dt, end_dt] 的 MACD 柱净和，保留正负相抵的统计口径
 
     参数:
         hist: macd_series 的柱序列。
@@ -103,6 +104,28 @@ def segment_area(hist: Any, bars_index: Any, dt_map: Dict[str, int],
     return float(np.sum(hist[i0:i1]))
 
 
+def _positive_area(values, sign):
+    """同向浮点柱准确求和；正项溢出时保留原有inf/NaN比较语义。"""
+    terms = [max(sign * float(value), 0.0) for value in values]
+    try:
+        return math.fsum(terms)
+    except OverflowError:
+        # 使用完整序列保留溢出后的NaN，不对已消耗的迭代器回退求和。
+        return float(sum(terms))
+
+
+def _directional_area(hist, dt_map, start_dt, end_dt, direction):
+    """课24：闭区间内所有同向柱的幅值和，反向柱不抵消也不截断。
+
+    沿用笔级比较的端点归属。缺少完整区间时不给正面积证据。
+    """
+    start = dt_map.get(str(start_dt))
+    end = dt_map.get(str(end_dt))
+    if start is None or end is None or not 0 <= start <= end < len(hist):
+        return 0.0
+    return _positive_area(hist[start:end+1], 1 if direction == "up" else -1)
+
+
 def find_trend_bc(bis: List[Any], zss: List[Any],
                   bars: List[Dict[str, Any]],
                   hist: Optional[Any] = None) -> List[Dict[str, Any]]:
@@ -119,13 +142,13 @@ def find_trend_bc(bis: List[Any], zss: List[Any],
             direction: 'up' 顶背驰候选 / 'down' 底背驰候选;
             dt / price: 信号时间(最后一笔终点)与价格;
             zs_idx: 中枢列表下标(第 k 个, 即"最后中枢");
-            area_prev / area_last: 前一连接段 / 最后离开段的柱面积(绝对值);
+            area_prev / area_last: 前一连接段 / 最后离开段的同向柱幅值和;
             note: 说明文字。
 
     规则(向上趋势):
         - 相邻两中枢满足 zs.dd > prev.gg(中枢不重叠且后高前低);
         - 最后一笔向上离开且终点超过末中枢 gg 及离开后已有笔端点(课37、61);
-        - 离开段 MACD 面积 < 前一连接段面积, 且柱为正(红柱)。
+        - 两段均有红柱，离开段红柱面积小于前一连接段。
       向下趋势镜像 -> 底背驰候选。
       注: 至少两个中枢才可能产生趋势背驰; 离开段用"最后中枢 end_dt ->
       最后一笔终点"近似(简化)。边界: bis/zss 为空时返回 []。
@@ -134,7 +157,7 @@ def find_trend_bc(bis: List[Any], zss: List[Any],
         _, _, hist = macd_series(bars)
     if len(zss) < 2 or not bis:
         return []
-    return _trend_at(bis, len(bis)-1, zss[-2], zss[-1], len(zss)-1, bars, _dt_index(bars), hist)
+    return _trend_at(bis, len(bis)-1, zss[-2], zss[-1], len(zss)-1, _dt_index(bars), hist)
 
 
 def _trend_history(bis, events, bars, hist):
@@ -162,11 +185,11 @@ def _trend_history(bis, events, bars, hist):
                 current.end_dt = bi.end_dt
             event = next(changes, None)
         if prev is not None and current.end_dt != bi.end_dt:
-            for anchor in _trend_at(bis, i, prev, current, index, bars, dt_map, hist):
+            for anchor in _trend_at(bis, i, prev, current, index, dt_map, hist):
                 yield i, anchor
 
 
-def _trend_at(bis, i, prev, zs, index, bars, dt_map, hist):
+def _trend_at(bis, i, prev, zs, index, dt_map, hist):
     """末笔只能与当时的末对中枢配对，不跨过后来的中枢。"""
     last = bis[i]
     up = zs.dd > prev.gg
@@ -194,13 +217,13 @@ def _trend_at(bis, i, prev, zs, index, bars, dt_map, hist):
             break
         if (prior.end_value >= last.end_value if up else prior.end_value <= last.end_value):
             return []
-    area_prev = segment_area(hist, bars, dt_map, prev.end_dt, zs.start_dt)
-    area_last = segment_area(hist, bars, dt_map, zs.end_dt, last.end_dt)
-    if not 0 < (area_last if up else -area_last) < abs(area_prev):
+    area_prev = _directional_area(hist, dt_map, prev.end_dt, zs.start_dt, last.direction)
+    area_last = _directional_area(hist, dt_map, zs.end_dt, last.end_dt, last.direction)
+    if not 0 < area_last < area_prev:
         return []
     return [{"direction": last.direction, "dt": str(last.end_dt),
              "price": last.end_value, "zs_idx": index,
-             "area_prev": abs(area_prev), "area_last": abs(area_last),
+             "area_prev": area_prev, "area_last": area_last,
              "note": "趋势顶背驰候选" if up else "趋势底背驰候选"}]
 
 
@@ -221,7 +244,7 @@ def find_pan_bc(bis: List[Any], zss: List[Any],
         list of dict, 每项:
             zs_idx: 中枢下标; direction: 'up' 顶背驰 / 'down' 底背驰;
             dt / price: 信号时间与价格(后段终点);
-            area_prev / area_last: 前段 / 后段柱面积(绝对值);
+            area_prev / area_last: 前段 / 后段同向柱幅值和;
             note: 说明文字。
 
     算法:
@@ -230,7 +253,7 @@ def find_pan_bc(bis: List[Any], zss: List[Any],
         从 A 的终点至 C 的起点须落在同一中枢的起止范围内, 含端点。
         A 可早于中枢开始, C 可伸出末端。缺少时间锚点时不推断归属。
         这是笔级局部比较的工程约束, 不组合跨多段的完整进入与离开走势。
-        后段创新高/新低且面积绝对值变小, 再按 GG/DD 和 max_dev 过滤。
+        后段创新高/新低且同向柱幅值和为正并严格缩小, 再按 GG/DD 和 max_dev 过滤。
         dt 是后段端点, 当时能否判断须用实际可见前缀复算。
     """
     if not zss or len(bis) < 3:
@@ -269,9 +292,10 @@ def find_pan_bc(bis: List[Any], zss: List[Any],
             # 课53、61：两个转折均须归入此中枢，允许前段进入、后段离开。
             if not start <= turn_in < turn_out <= end:
                 continue
-            area_a = abs(segment_area(hist, bars, dt_map, a[0].start_dt, a[-1].end_dt))
-            area_c = abs(segment_area(hist, bars, dt_map, c[0].start_dt, c[-1].end_dt))
-            if area_c >= area_a:
+            direction = c[0].direction
+            area_a = _directional_area(hist, dt_map, a[0].start_dt, a[-1].end_dt, direction)
+            area_c = _directional_area(hist, dt_map, c[0].start_dt, c[-1].end_dt, direction)
+            if not 0 < area_c < area_a:
                 continue
             # 课27：同向第三段创新极值。沿用笔级 GG/DD 偏离过滤。
             price = c[-1].end_value

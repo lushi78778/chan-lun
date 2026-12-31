@@ -290,7 +290,7 @@ class TestTrackZs(unittest.TestCase):
         legs = self._legs([55, 40, 48, 42, 65, 56, 64, 57, 72])
         zs = find_zs(legs)
         bars = [dict(dt="d%d" % i) for i in range(9)]
-        hist = [0, 0, 0, 4, 4, 0, 0, 1, 1]
+        hist = [0, 0, 0, 4, -4, 0, 0, -2, 1]  # 红柱 4 与 1，净和 0 与 -1
         self.assertEqual(len(find_trend_bc(legs, zs, bars, hist)), 1)
         # 触及末中枢 GG 和错向末笔都不能以连接段走强为由给出候选。
         for price in (65, 53):

@@ -64,14 +64,14 @@ DAILY_BARS = synth_bars(1390, datetime(2021, 1, 4, 15, 5), 20261017)
 MINUTE_BARS = synth_bars(1744, datetime(2026, 1, 5, 10, 30), 20261018,
                          step_minutes=30)
 
-# 1.3.0 笔级三类点从形成三笔之后取离开，并保留历史一类锚点和首次回试。
+# 1.3.0 笔级三类点从形成三笔之后取离开，按同向柱核算历史一类锚点并接续首次回试。
 FROZEN_SCALE = {
     ('daily', '81'): dict(new_bars=929, fxs=420, bis=101, xds=16, bi_zss=13,
                           xd_zss=3, buy=12, sell=3, levels=[101, 7, 1]),
     ('daily', '106'): dict(new_bars=929, fxs=420, bis=127, xds=18, bi_zss=19,
-                           xd_zss=3, buy=17, sell=7, levels=[127, 7, 1]),
+                           xd_zss=3, buy=17, sell=10, levels=[127, 7, 1]),
     ('minute', '81'): dict(new_bars=1153, fxs=527, bis=119, xds=15, bi_zss=11,
-                           xd_zss=3, buy=10, sell=2, levels=[119, 5, 1]),
+                           xd_zss=3, buy=10, sell=4, levels=[119, 5, 1]),
     ('minute', '106'): dict(new_bars=1153, fxs=527, bis=161, xds=21, bi_zss=19,
                             xd_zss=3, buy=17, sell=7, levels=[161, 7, 1]),
 }

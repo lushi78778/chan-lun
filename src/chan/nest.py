@@ -32,8 +32,8 @@ chan.nest —— 多级区间套定位(动力学, 课 61/37)
   级别区间不嵌套)则链在该级断裂; 全部成立则区间套定位成立, 转折点
   = 最内一级候选段端点。
 
-  力度默认口径: MACD 柱面积(chan.bc.segment_area, 带符号: 上涨段
-  红柱主导为正/下跌段绿柱主导为负), 与 chan.bc.find_trend_bc 同源;
+  力度默认口径: 课24同向 MACD 柱面积，保留方向符号
+  (上涨段红柱为正、下跌段绿柱为负), 与 chan.bc.find_trend_bc 同源;
   可注入自定义 strength_fn(bars, move) -> float。
 
 兼容: Python 3.6, 仅标准库 + numpy(经 chan.bc)。
@@ -43,7 +43,7 @@ from __future__ import print_function
 
 from typing import Any, Callable, Dict, List, Optional
 
-from chan.bc import _dt_index, macd_series, segment_area
+from chan.bc import _directional_area, _dt_index, macd_series
 
 __all__ = [
     "BcNestInput",
@@ -167,10 +167,10 @@ def _move_extreme(move: Any, direction: str) -> float:
     return float(move.high) if direction == "up" else float(move.low)
 
 
-def _default_strength(bars: List[Dict[str, Any]], move: Any,
-                      hist: Any, dt_map: Dict[str, int]) -> float:
-    """默认力度口径: 段区间的 MACD 柱面积(带符号, 与 chan.bc 同源)"""
-    return segment_area(hist, None, dt_map, move.start_dt, move.end_dt)
+def _default_strength(direction, move, hist, dt_map):
+    """课24同向柱幅值和。保留区间套的上涨正、下跌负契约。"""
+    area = _directional_area(hist, dt_map, move.start_dt, move.end_dt, direction)
+    return area if direction == "up" else -area
 
 
 def _judge_level(direction: str, ref_move: Any, cand_move: Any,
@@ -267,8 +267,8 @@ def nested_bc(inputs: List[BcNestInput],
         else:
             hist = macd_series(inp.bars)[2]
             dt_map = _dt_index(inp.bars)
-            ref_s = _default_strength(inp.bars, inp.ref_move, hist, dt_map)
-            cand_s = _default_strength(inp.bars, inp.cand_move, hist, dt_map)
+            ref_s = _default_strength(inp.direction, inp.ref_move, hist, dt_map)
+            cand_s = _default_strength(inp.direction, inp.cand_move, hist, dt_map)
 
         judged = _judge_level(inp.direction, inp.ref_move, inp.cand_move,
                               ref_s, cand_s)

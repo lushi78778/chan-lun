@@ -519,7 +519,8 @@ class TestBacklash(unittest.TestCase):
             # 合并后的前段 d7–d9、反向段 d9–d11、后段 d11–d13。
             legs = [leg(7, 8, 1, 1), leg(8, 9, 1, 2), leg(9, 10, -1, 1),
                     leg(10, 11, -1, 0), leg(11, 12, 1, 2), leg(12, 13, 1, 3)]
-            hist = [0]*7 + [3, 3, 0, 0, 0, 1, 1]
+            # 课24：反向柱隔开的两组同向柱仍相加，买卖镜像面积均为 6 和 2。
+            hist = [0]*7 + [sign*v for v in (3, -5, 3, 0, 1, -4, 1)]
             def check(start, end):
                 center = ZS(19, 21, 22, 18, start, end, "up", 3)
                 return find_pan_bc(legs, [center], bars, hist)

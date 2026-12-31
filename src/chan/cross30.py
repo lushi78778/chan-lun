@@ -28,7 +28,7 @@ from typing import Any, Dict, List, Optional
 
 from chan.bi import chan_fx_bi
 from chan.zs import find_zs
-from chan.bc import macd_series, segment_area, _dt_index
+from chan.bc import macd_series, _directional_area, _dt_index
 
 
 def _date_of(dt: Any) -> str:
@@ -77,7 +77,7 @@ def find_run_exhaustion(bis30: List[Any], bars30: List[Dict[str, Any]],
                 'stale'(run 终点过旧, 未跟上信号日) / 'none'(无该方向段)
         run_end_dt / run_start_dt: 最后一段 run 的起止时间
         swing_last / swing_prev / swing_ratio: 末段与前段 DIF 摆动及比值
-        area_last / area_prev / area_ratio: MACD 柱面积及比值(参考)
+        area_last / area_prev / area_ratio: 课24同向 MACD 柱幅值和及比值(参考)
         extreme: 最后段极值(down=最低点, up=最高点)
         zs_count: 与最后段区间重叠的 30m 中枢个数
         note: 说明
@@ -134,11 +134,10 @@ def find_run_exhaustion(bis30: List[Any], bars30: List[Dict[str, Any]],
         e = min(i1 + lag, n_bars - 1)
         return float(abs(dif[e] - dif[s]))
 
-    area_last = segment_area(hist, bars30, dt_map,
-                             run[0].start_dt, run[-1].end_dt)
+    area_last = _directional_area(hist, dt_map, run[0].start_dt, run[-1].end_dt, run_dir)
     out["run_start_dt"] = str(run[0].start_dt)
     out["run_end_dt"] = str(run[-1].end_dt)
-    out["area_last"] = round(abs(area_last), 3)
+    out["area_last"] = round(area_last, 3)
     out["swing_last"] = round(dif_swing(run), 4)
 
     if run_dir == "down":
@@ -163,9 +162,8 @@ def find_run_exhaustion(bis30: List[Any], bars30: List[Dict[str, Any]],
         return out
 
     prev_run = runs[prev][1]
-    area_prev = segment_area(hist, bars30, dt_map,
-                             prev_run[0].start_dt, prev_run[-1].end_dt)
-    out["area_prev"] = round(abs(area_prev), 3)
+    area_prev = _directional_area(hist, dt_map, prev_run[0].start_dt, prev_run[-1].end_dt, run_dir)
+    out["area_prev"] = round(area_prev, 3)
     if out["area_prev"] > 0:
         out["area_ratio"] = round(out["area_last"] / out["area_prev"], 3)
     out["swing_prev"] = round(dif_swing(prev_run), 4)
