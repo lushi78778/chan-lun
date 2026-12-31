@@ -12,9 +12,9 @@ from typing import Any, Dict, List, Optional
 from chan.bars import BAR_KEYS, validate_bars
 from chan.bi import chan_fx_bi
 from chan.xd import find_xds
-from chan.zs import classify_trend, find_zs
-from chan.bc import find_pan_bc, find_trend_bc, macd_series
-from chan.bs import find_buy_points, find_sell_points
+from chan.zs import classify_trend, find_zs, track_zs
+from chan.bc import _trend_history, find_pan_bc, macd_series
+from chan.bs import _anchored_points, find_buy_points, find_sell_points
 
 
 _Result = namedtuple("AnalysisResult", [
@@ -31,7 +31,9 @@ class AnalysisResult(_Result):
         不代表每个结构的确认时间, 也不证明输入 K 线已经收盘。
     new_bars/fxs/bis/xds: 包含处理、分型、笔和线段的现有对象列表。
     bi_zss/xd_zss: 笔级与线段级中枢; bi_trends 为笔级走势分类。
-    trend_bc/pan_bc/buy_points/sell_points: 现有笔级候选与事件列表。
+    trend_bc: 当前末笔的趋势背驰候选。pan_bc: 笔级盘整背驰候选。
+    buy_points/sell_points: 当前笔序列中的各轮一、二类候选及三类候选。
+        二类的 anchor_dt 指向对应一类端点，不是该锚点首次可见的时刻。
     dif/dea/hist: 与原始 bars 等长的 MACD 数组, 参数 12/26/9。
 
     列表、数组与结构对象仍可由结果持有者修改; 每次计算独立分配,
@@ -69,7 +71,9 @@ def analyze_bars(bars: List[Dict[str, Any]],
 
     笔级中枢只与笔级背驰、买卖点相连; 线段级中枢另行返回。
     MACD 只计算一次并传给两类背驰函数。无数据时返回各字段为空的结果。
-    未完成尾部会随输入前缀变化, 历史回放应逐日前缀重算。
+    课17、101：逐笔还原当时的中枢和一类候选，只取紧接的反向笔及回试笔。
+    笔级近似不确认次级走势或中阴结束。可修订尾部随输入前缀重新计算，
+    回放时使用 replay_bars 或 replay_available 查首次可见、修订和撤销。
     """
     validate_bars(bars)
     if min_k_gap is not None and (isinstance(min_k_gap, bool) or
@@ -79,14 +83,20 @@ def analyze_bars(bars: List[Dict[str, Any]],
             for key in BAR_KEYS} for bar in bars]
     new_bars, fxs, bis = chan_fx_bi(raw, min_k_gap=min_k_gap, standard=bi_standard)
     xds = find_xds(bis)
-    bi_zss = find_zs(bis)
+    bi_zss, events = track_zs(bis)
     xd_zss = find_zs(xds)
     dif, dea, hist = macd_series(raw)
-    trend_bc = find_trend_bc(bis, bi_zss, raw, hist=hist)
+    buys = find_buy_points(bis, bi_zss)
+    sells = find_sell_points(bis, bi_zss)
+    trend_bc = []
+    for index, anchor in _trend_history(bis, events, raw, hist):
+        if index == len(bis) - 1:
+            trend_bc.append(anchor)
+        side = buys if anchor["direction"] == "down" else sells
+        side.extend(_anchored_points(bis, anchor, index))
     pan_bc = find_pan_bc(bis, bi_zss, raw, hist=hist)
     return AnalysisResult(
         raw[-1]["dt"] if raw else None, new_bars, fxs, bis, xds, bi_zss, xd_zss,
         classify_trend(bi_zss), trend_bc, pan_bc,
-        find_buy_points(bis, bi_zss, trend_bc),
-        find_sell_points(bis, bi_zss, trend_bc), dif, dea, hist,
+        buys, sells, dif, dea, hist,
     )

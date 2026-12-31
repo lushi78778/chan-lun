@@ -141,8 +141,8 @@ DataFrame 可先经 `normalize_bars` 映射列名、转数值并排序；它默�
 | `new_bars`、`fxs`、`bis`、`xds` | 包含处理后的 K 线、分型、笔和线段 |
 | `bi_zss` / `xd_zss` | 分别由笔 / 线段构造的中枢 |
 | `bi_trends` | 笔级中枢的走势分类 |
-| `trend_bc` / `pan_bc` | 笔级趋势 / 盘整背驰候选 |
-| `buy_points` / `sell_points` | 基础链的笔级简化买卖候选 |
+| `trend_bc` / `pan_bc` | 末笔趋势背驰候选 / 笔级盘整背驰候选 |
+| `buy_points` / `sell_points` | 当前笔序列内的笔级候选，二类点用 `anchor_dt` 关联一类端点 |
 | `dif`、`dea`、`hist` | 与原始输入 bars 等长的 MACD 数组，默认 12/26/9 |
 
 结果字段不能重新绑定，内部列表、数组与结构对象仍可修改。每次批量计算独立

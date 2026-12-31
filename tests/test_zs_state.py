@@ -252,7 +252,7 @@ class TestTrackZs(unittest.TestCase):
     def test_raw_bars_reach_trend_candidate_only_on_departure(self):
         """课20分离条件与课37新极值的笔级候选，含端点和观察时点。"""
         import chan
-        nodes = [55, 40, 48, 42, 65, 56, 64, 57, 72]
+        nodes = [55, 40, 48, 42, 65, 56, 64, 57, 72, 60, 68]
         for prices, sign, direction in ((nodes, 1, "up"),
                                         ([150 - p for p in nodes], -1, "down")):
             values = [prices[0] - sign]
@@ -262,14 +262,27 @@ class TestTrackZs(unittest.TestCase):
             bars = [dict(dt=str(dt.date(2020, 1, 1) + dt.timedelta(days=i)),
                          open=p, high=p+.1, low=p-.1, close=p, volume=1)
                     for i, p in enumerate(values)]
-            for stop in range(1, len(bars)):
+            # 一类端点后还需右侧K线。随后两笔回到原枢并再试，不能回写原锚。
+            origin = len(bars) - 10
+            for stop in range(1, origin):
                 self.assertEqual(chan.analyze_bars(bars[:stop]).trend_bc, [])
-            result = chan.analyze_bars(bars)
+            result = chan.analyze_bars(bars[:origin])
             points = result.sell_points if direction == "up" else result.buy_points
-            self.assertEqual([(p["type"], p["dt"]) for p in points], [(1, bars[-2]["dt"])])
+            self.assertEqual([(p["type"], p["dt"]) for p in points], [(1, bars[origin-2]["dt"])])
             self.assertEqual([(e["direction"], e["dt"], e["price"], e["zs_idx"])
                               for e in result.trend_bc],
-                             [(direction, bars[-2]["dt"], prices[-1] + sign*.1, 1)])
+                             [(direction, bars[origin-2]["dt"], prices[-3] + sign*.1, 1)])
+            for stop in (origin+5, len(bars)-1, len(bars)):
+                later = chan.analyze_bars(bars[:stop])
+                self.assertEqual(later.trend_bc, [])
+                side = later.sell_points if direction == "up" else later.buy_points
+                self.assertEqual(side[:1], points)
+                if stop < len(bars):
+                    self.assertEqual(side, points)
+                else:
+                    first, second = side
+                    self.assertEqual((second["type"], second["anchor_dt"], second["dt"]),
+                                     (2, first["dt"], bars[-2]["dt"]))
 
     def test_trend_candidate_requires_current_pair_and_new_extreme(self):
         """课37连接与离开须属于同一对中枢，且比较腿均有实际跨度。"""

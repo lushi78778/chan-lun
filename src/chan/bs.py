@@ -12,7 +12,7 @@ chan.bs —— 兼容的笔级三类买卖候选(基于笔级中枢)
 
   上述是不破一类点的旧笔级简化口径, 不是第101课完整定义。
   课101允许弱二买低于一买; 已确认次级走势的新条件入口见
-  chan.second.find_second_points。这里保留既有计算行为, 不把单笔
+  chan.second.find_second_points。笔级简化入口不把单笔
   自动视为已完成次级走势, 也不提供真实确认时间。
 
   本模块输出"信号事件"列表, 每个事件含类型、时间、价格、依据。
@@ -47,6 +47,45 @@ def _after_formation(bis, zs):
     return iter(())
 
 
+def _anchored_points(bis, anchor, index):
+    """课17、101：只消费锚点后紧接的反向笔和回试笔，不跨过失败回试。
+
+    当前层只输出守住一类极值的笔级候选。突破极值的弱二类须另有
+    次级走势完成及中阴上下文，见 find_second_points。
+    """
+    buy = anchor["direction"] == "down"
+    price = anchor["price"]
+    trend = "下跌" if buy else "上涨"
+    points = [{"type": 1, "dt": anchor["dt"], "price": price,
+               "basis": trend + "趋势背驰({0})".format(anchor["note"]),
+               "zs_idx": anchor.get("zs_idx")}]
+    if index is None or index + 2 >= len(bis):
+        return points
+    origin, first, pull = bis[index:index+3]
+    if (origin.direction != anchor["direction"] or origin.end_value != price
+            or first.direction != ("up" if buy else "down")
+            or pull.direction != anchor["direction"]
+            or origin.end_dt != first.start_dt or price != first.start_value
+            or first.end_dt != pull.start_dt or first.end_value != pull.start_value):
+        return points
+    if (pull.end_value >= price if buy else pull.end_value <= price):
+        points.append({"type": 2, "dt": str(pull.end_dt), "price": pull.end_value,
+                       "basis": "一买后第一次回调不破前低" if buy else "一卖后第一次反弹不破前高",
+                       "zs_idx": anchor.get("zs_idx"), "anchor_dt": anchor["dt"],
+                       ("b1_price" if buy else "s1_price"): round(price, 4)})
+    return points
+
+
+def _first_anchor_points(bis, trend_bc, direction):
+    """保留直接调用时取首个同向锚点的约定。"""
+    for anchor in trend_bc or ():
+        if anchor.get("direction") == direction:
+            index = next((i for i, bi in enumerate(bis)
+                          if str(bi.end_dt) == str(anchor["dt"])), None)
+            return _anchored_points(bis, anchor, index)
+    return []
+
+
 def find_buy_points(bis: List[Any], zss: List[Any],
                     trend_bc: Optional[List[Dict[str, Any]]] = None,
                     min_power_ratio: Optional[float] = None) -> List[Dict[str, Any]]:
@@ -68,7 +107,7 @@ def find_buy_points(bis: List[Any], zss: List[Any],
             basis: 人类可读的判定依据;
             zs_idx: 依据中枢在 zss 中的下标;
             power_ratio: 三买的离开/回抽力度比(二买无此键);
-            二买事件额外携带 b1_price(对应一买低点, 供 30m 轻量确认);
+            二买事件额外携带 anchor_dt(一买端点)与 b1_price(一买低点);
             三买事件额外携带 zs_zd / zs_zg / pull_start_dt / pull_end_dt /
             pull_start / pull_end(中枢上下沿与回抽笔端点, 供跨级别确认)。
 
@@ -114,42 +153,7 @@ def find_buy_points(bis: List[Any], zss: List[Any],
                     break   # 每个中枢只判定第一次回抽
                 state = None
 
-    # ---- 第一类买点: 下跌趋势背驰点 ----
-    buy1 = None
-    if trend_bc:
-        for bc in trend_bc:
-            if bc.get("direction") == "down":
-                out.append({"type": 1, "dt": bc["dt"], "price": bc["price"],
-                            "basis": "下跌趋势背驰({0})".format(bc["note"]),
-                            "zs_idx": bc.get("zs_idx")})
-                buy1 = bc
-                break
-
-    # ---- 第二类买点: 一买后第一次回调不破一买低点 ----
-    if buy1 is not None:
-        b1_price = buy1["price"]
-        state = 0
-        found = False
-        for bi in bis:
-            if found:
-                break
-            if state == 0:
-                if str(bi.end_dt) == buy1["dt"]:
-                    state = 1
-                continue
-            if state == 1 and bi.direction == "up":
-                state = 2
-                continue
-            if state == 2 and bi.direction == "down":
-                if bi.end_value >= b1_price:
-                    out.append({"type": 2, "dt": str(bi.end_dt),
-                                "price": bi.end_value,
-                                "basis": "一买后第一次回调不破前低",
-                                "zs_idx": buy1.get("zs_idx"),
-                                "b1_price": round(b1_price, 4)})
-                    found = True
-                state = 0
-
+    out.extend(_first_anchor_points(bis, trend_bc, "down"))
     return out
 
 
@@ -163,7 +167,7 @@ def find_sell_points(bis: List[Any], zss: List[Any],
           ZD, 且离开力度大于回拉力度(或满足 min_power_ratio);
         - 一卖: trend_bc 中第一个 direction='up' 的背驰候选;
         - 二卖: 一卖事件之后, 第一根向下笔之后的回抽笔, 高点不升破
-          一卖高点; 事件额外携带 s1_price(对应一卖高点)。
+          一卖高点; 事件额外携带 anchor_dt(一卖端点)与 s1_price(一卖高点)。
     """
     out = []
 
@@ -199,40 +203,5 @@ def find_sell_points(bis: List[Any], zss: List[Any],
                     break   # 每个中枢只判定第一次回抽
                 state = None
 
-    # 第一类卖点: 上涨趋势背驰点
-    sell1 = None
-    if trend_bc:
-        for bc in trend_bc:
-            if bc.get("direction") == "up":
-                out.append({"type": 1, "dt": bc["dt"], "price": bc["price"],
-                            "basis": "上涨趋势背驰({0})".format(bc["note"]),
-                            "zs_idx": bc.get("zs_idx")})
-                sell1 = bc
-                break
-
-    # 第二类卖点
-    if sell1 is not None:
-        s1_price = sell1["price"]
-        state = 0
-        found = False
-        for bi in bis:
-            if found:
-                break
-            if state == 0:
-                if str(bi.end_dt) == sell1["dt"]:
-                    state = 1
-                continue
-            if state == 1 and bi.direction == "down":
-                state = 2
-                continue
-            if state == 2 and bi.direction == "up":
-                if bi.end_value <= s1_price:
-                    out.append({"type": 2, "dt": str(bi.end_dt),
-                                "price": bi.end_value,
-                                "basis": "一卖后第一次反弹不破前高",
-                                "zs_idx": sell1.get("zs_idx"),
-                                "s1_price": round(s1_price, 4)})
-                    found = True
-                state = 0
-
+    out.extend(_first_anchor_points(bis, trend_bc, "up"))
     return out

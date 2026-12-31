@@ -235,14 +235,21 @@ for observed in replay_available(available_bars):
 
 | 点类型 | 当前识别条件 |
 |---|---|
-| 一买/一卖 | 下跌/上涨趋势背驰；当前取首个方向匹配的趋势背驰锚点 |
-| 二买/二卖 | 一类点后首次回调/反弹，不破对应一类点极值 |
+| 一买/一卖 | 直接调用取传入列表中首个方向匹配的趋势背驰锚点 |
+| 二买/二卖 | 锚点后紧接反向笔和回试笔，时间与价格连续，回试守住一类点极值 |
 | 三买/三卖 | 离开中枢后首次回抽/反抽守边界，并比较离开与回拉力度 |
 
 三类点回抽恰好触边界可接受。默认力度比较使用保留两位小数的比值
 `> 1`；传入 `min_power_ratio=n` 改为 `>= n`。阈值属于工程参数。
 信号公共字段为 `type/dt/price/basis/zs_idx`；事件按判定顺序返回，
 需要时间排序时由调用方显式排序。
+
+`analyze_bars` 在每次观察中重建当前笔序列内的各轮锚点。即使
+`result.trend_bc` 为空，`result.buy_points` 和 `result.sell_points`
+仍可有历史一类点及后续二类点。按同侧、同一 `zs_idx` 和二类点的
+`anchor_dt` 对应一类点的 `dt`。只在当前快照内用此索引，不跨窗口复用。
+尾笔延伸时，旧端点可能撤销。识别当时新出现的候选应查 `replay_bars`
+或 `replay_available` 的变化记录，不能把快照内所有点当作新事件。
 
 **理论覆盖边界**：这一层是笔级简化，不等同于第 101 课的完整精确定义。
 第 101 课允许二买低于一买的弱情形，现有"不破一类点"门槛尚未覆盖；
@@ -296,6 +303,7 @@ trends = classify_trend(zss)
 dif, dea, hist = macd_series(bars)
 trend_bc = find_trend_bc(bis, zss, bars, hist=hist)
 pan_bc = find_pan_bc(bis, zss, bars, hist=hist)
+# 此处只注入末笔锚点。包含历史锚点的笔级二类候选见 analyze_bars。
 buys = find_buy_points(bis, zss, trend_bc)
 sells = find_sell_points(bis, zss, trend_bc)
 ```
@@ -361,7 +369,8 @@ ma5=...)` 时，MA5 必须按每个包含组最后原始下标对齐。
 
 MACD 返回 `(dif, dea, hist)`，`hist = 2 * (dif - dea)`。
 笔级趋势背驰只比较最后一对分离中枢之间的连接与末中枢之后的离开。
-两段均须有实际时间跨度，末笔须同趋势方向并突破末中枢的 GG 或 DD。
+两段均须有实际时间跨度，末笔须同趋势方向，既突破末中枢的 GG 或 DD，
+又刷新自该枢最近一次延伸或形成以来的同向笔端点极值。
 柱面积仍取闭区间带符号和，未验证课37要求的完整离开走势结构。
 
 `find_pan_bc` 合并连续同向笔后，比较相邻三段 A、B、C 中同向的 A 和 C。
@@ -378,7 +387,7 @@ MACD 返回 `(dif, dea, hist)`，`hist = 2 * (dif - dea)`。
 
 不传 `trend_bc` 时只识别第三类。三类点另有
 `power_ratio/zs_zd/zs_zg/pull_start_dt/pull_end_dt/pull_start/pull_end`；
-二买有 `b1_price`，二卖有 `s1_price`。`zs_idx` 是本次列表的局部索引，
+二类均有 `anchor_dt`，二买有 `b1_price`，二卖有 `s1_price`。`zs_idx` 是本次列表的局部索引，
 不能用作长期中枢身份。
 
 理论覆盖边界与两层口径的区别见[§5](#5-候选与条件判定)；

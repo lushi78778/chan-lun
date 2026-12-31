@@ -24,6 +24,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from chan.zs import ZS
+
 
 def ema(values: Any, n: int) -> Any:
     """指数移动平均(纯 numpy 实现, 兼容老版本)
@@ -122,7 +124,7 @@ def find_trend_bc(bis: List[Any], zss: List[Any],
 
     规则(向上趋势):
         - 相邻两中枢满足 zs.dd > prev.gg(中枢不重叠且后高前低);
-        - 最后一笔向上离开且终点超过末中枢 gg (课37的新高条件在笔级的近似);
+        - 最后一笔向上离开且终点超过末中枢 gg 及离开后已有笔端点(课37、61);
         - 离开段 MACD 面积 < 前一连接段面积, 且柱为正(红柱)。
       向下趋势镜像 -> 底背驰候选。
       注: 至少两个中枢才可能产生趋势背驰; 离开段用"最后中枢 end_dt ->
@@ -130,13 +132,43 @@ def find_trend_bc(bis: List[Any], zss: List[Any],
     """
     if hist is None:
         _, _, hist = macd_series(bars)
-    dt_map = _dt_index(bars)
     if len(zss) < 2 or not bis:
         return []
+    return _trend_at(bis, len(bis)-1, zss[-2], zss[-1], len(zss)-1, bars, _dt_index(bars), hist)
 
-    # 末笔只能与当前末中枢配对。跨过后来的中枢会把多轮震荡混入离开腿。
-    prev, zs = zss[-2:]
-    last = bis[-1]
+
+def _trend_history(bis, events, bars, hist):
+    """按当前可见笔逐笔还原末对中枢，产出 (笔下标, 一类候选)。
+
+    课20、37：只用该笔以前和当笔生效的中枢事件。离开后至新枢形成
+    之间仍沿用原末枢。MACD 单向递推，面积截止该笔端点。
+    """
+    dt_map = _dt_index(bars)
+    changes = iter(events)
+    event = next(changes, None)
+    prev = current = None
+    index = -1
+    for i, bi in enumerate(bis):
+        while event is not None and event.index == i:
+            if event.kind in ("form", "new"):
+                index += 1
+                d = event.detail
+                prev = current
+                current = ZS(d["zd"], d["zg"], d["gg"], d["dd"],
+                             bis[d["first_index"]].start_dt, bi.end_dt, d["direction"], 3)
+            elif event.kind in ("extend", "upgrade_9"):
+                current.gg = max(current.gg, bi.high)
+                current.dd = min(current.dd, bi.low)
+                current.end_dt = bi.end_dt
+            event = next(changes, None)
+        if prev is not None and current.end_dt != bi.end_dt:
+            for anchor in _trend_at(bis, i, prev, current, index, bars, dt_map, hist):
+                yield i, anchor
+
+
+def _trend_at(bis, i, prev, zs, index, bars, dt_map, hist):
+    """末笔只能与当时的末对中枢配对，不跨过后来的中枢。"""
+    last = bis[i]
     up = zs.dd > prev.gg
     if up:
         if last.direction != "up" or last.end_value <= zs.gg:
@@ -152,12 +184,22 @@ def find_trend_bc(bis: List[Any], zss: List[Any],
                (prev.end_dt, zs.start_dt, zs.end_dt, last.end_dt)]
     if None in indices or not indices[0] < indices[1] <= indices[2] < indices[3]:
         return []
+    # 课37、61：同一次离开中的回试若未刷新极值，不能再作新的一类锚点。
+    for j in range(i-1, -1, -1):
+        prior = bis[j]
+        prior_idx = dt_map.get(str(prior.end_dt))
+        if prior_idx is None:
+            return []
+        if prior_idx <= indices[2]:
+            break
+        if (prior.end_value >= last.end_value if up else prior.end_value <= last.end_value):
+            return []
     area_prev = segment_area(hist, bars, dt_map, prev.end_dt, zs.start_dt)
     area_last = segment_area(hist, bars, dt_map, zs.end_dt, last.end_dt)
     if not 0 < (area_last if up else -area_last) < abs(area_prev):
         return []
     return [{"direction": last.direction, "dt": str(last.end_dt),
-             "price": last.end_value, "zs_idx": len(zss) - 1,
+             "price": last.end_value, "zs_idx": index,
              "area_prev": abs(area_prev), "area_last": abs(area_last),
              "note": "趋势顶背驰候选" if up else "趋势底背驰候选"}]
 
