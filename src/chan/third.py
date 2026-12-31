@@ -8,6 +8,7 @@
 """
 from collections import namedtuple
 
+from chan._intervals import _overlap_center
 from chan.bars import _bar_time
 from chan.second import ConfirmedCenter, _move_groups, _price, _text, _time
 
@@ -42,6 +43,35 @@ class ThirdPoint(namedtuple('ThirdPointBase',
         return out
 
 
+def _endpoints(move):
+    # 已确认走势用端点价，笔和线段用端点值。MoveType.direction 只是进入方向。
+    return (getattr(move, 'start_price', getattr(move, 'start_value', None)),
+            getattr(move, 'end_price', getattr(move, 'end_value', None)))
+
+
+def _departure_side(leave, center):
+    """课20、61：离开段与核心相交，净方向与越沿端点一致。"""
+    start, end = _endpoints(leave)
+    if start is None or end is None or not _overlap_center(leave, center):
+        return None
+    if start < end and end > center[1]:
+        return 'up'
+    if start > end and end < center[0]:
+        return 'down'
+    return None
+
+
+def _holds_return(leave, pull, center, side, allow_touch):
+    """课20守沿条件含等号。课38延伸结束另要求回试与闭区间无交集。"""
+    start, end = _endpoints(pull)
+    if (side is None or start is None or end is None or start != _endpoints(leave)[1]
+            or getattr(leave, 'end_dt', None) != getattr(pull, 'start_dt', None)):
+        return False
+    if side == 'up':
+        return end < start and (pull.low >= center[1] if allow_touch else pull.low > center[1])
+    return end > start and (pull.high <= center[0] if allow_touch else pull.high < center[0])
+
+
 def find_third_points(moves, contexts, as_of):
     """按观察时点判定首离开/首回试, 上下镜像且触沿允许(课20)。
 
@@ -74,27 +104,28 @@ def find_third_points(moves, contexts, as_of):
         if not _price(center.zd)<=_price(center.zg):
             raise ValueError('中枢须ZD<=ZG')
         group=groups.get(context.sub_level,[])
-        confirmed = center.confirmed_dt
-        for leave,pull in zip(group,group[1:]):
-            if _time(leave.end_dt, kind) >= known and (
-                    leave.end_dt != pull.start_dt or leave.end_price != pull.start_price):
-                raise ValueError('中枢已知后的相邻走势时间和价格须连续')
-            if _time(leave.start_dt,kind)<known:
-                continue
-            confirmed = max((confirmed, leave.confirmed_dt, pull.confirmed_dt),
-                            key=lambda dt: _time(dt, kind))
-            if leave.low>center.zg or leave.high<center.zd:
-                continue  # 完全在中枢外的继续走势不是从此中枢的新离开。
-            up=leave.direction=='up'
-            if not (leave.end_price>center.zg if up else leave.end_price<center.zd):
-                continue
-            if leave.direction==pull.direction:
-                continue  # 尚无首个反向回试, 不跳到后续单元凑相邻配对。
-            holds=pull.low>=center.zg if up else pull.high<=center.zd
-            if not holds:
-                continue  # 首回试失败; 不能跳过它使用第二次回抽。
-            out.append(ThirdPoint('buy3' if up else 'sell3',context.context_id,center.center_id,
-                                  context.level,pull.end_dt,pull.end_price,confirmed,
-                                  leave.move_id,pull.move_id))
-            break  # 中枢第一个成立的三类点, 不按延续回抽重复输出。
+        point = _first_third(group, context, kind, known, allow_touch=True)
+        if point is not None:
+            out.append(point)
     return sorted(out,key=lambda point:_time(point.confirmed_dt,kind))
+
+
+def _first_third(group, context, kind, start, allow_touch):
+    """调用方指定可核实的搜索起点，实际可用时间仍包含中枢确认证据。"""
+    center = context.center
+    bounds = (center.zd, center.zg)
+    confirmed = center.confirmed_dt
+    for leave, pull in zip(group, group[1:]):
+        if _time(leave.end_dt, kind) >= start and (
+                leave.end_dt != pull.start_dt or leave.end_price != pull.start_price):
+            raise ValueError('中枢已知后的相邻走势时间和价格须连续')
+        if _time(leave.start_dt, kind) < start:
+            continue
+        confirmed = max((confirmed, leave.confirmed_dt, pull.confirmed_dt),
+                        key=lambda dt: _time(dt, kind))
+        side = _departure_side(leave, bounds)
+        if _holds_return(leave, pull, bounds, side, allow_touch):
+            return ThirdPoint('buy3' if side == 'up' else 'sell3', context.context_id,
+                              center.center_id, context.level, pull.end_dt, pull.end_price,
+                              confirmed, leave.move_id, pull.move_id)
+    return None

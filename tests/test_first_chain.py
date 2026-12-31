@@ -197,17 +197,27 @@ class TestAutomaticFirstChain(unittest.TestCase):
     def test_complete_chain_to_third_and_bottom(self):
         """引发中枢首次三买结束底部构造, 不靠调用方手工填center_id。"""
         u,b,now=sample();chain=analyze_point_chain(u,b,now,'main')
+        # 回试76恰触上沿，仍在延伸。再次离开后回到77才结束。
+        self.assertEqual(chain.third_points, [])
+        self.assertEqual(chain.formations[0].phase, 'constructing')
+        u,b,now=sample(PRICES+[77])
+        chain=analyze_point_chain(u,b,now,'main')
         self.assertEqual([p.kind for p in chain.first_points],['buy1'])
         self.assertEqual([p.kind for p in chain.second_points],['buy2'])
         self.assertEqual([p.kind for p in chain.third_points],['buy3'])
         self.assertEqual(chain.formations[0].phase,'completed')
-        self.assertEqual(chain.formations[0].end_dt,u[20].confirmed_dt)
+        self.assertEqual(chain.formations[0].end_dt,u[22].confirmed_dt)
         self.assertEqual(chain.contexts[0].second_context.ended_dt,chain.formations[0].end_dt)
 
     def test_top_and_failed_bottom(self):
         """课108镜像顶部完成及底部先三卖的失败分支。"""
-        u,b,now=sample([200-p for p in PRICES]);chain=analyze_point_chain(u,b,now,'main')
+        u,b,now=sample([200-p for p in PRICES+[77]]);chain=analyze_point_chain(u,b,now,'main')
         self.assertEqual((chain.formations[0].kind,chain.formations[0].phase),('top','completed'))
+        # 第四段起于第三段的端点，早于第三段确认两分钟。
+        u,b,now=sample(PRICES[:19]+[68,69])
+        self.assertEqual(analyze_point_chain(u,b,u[18].confirmed_dt,'main').third_points, [])
+        point, = analyze_point_chain(u,b,now,'main').third_points
+        self.assertEqual((point.kind, point.confirmed_dt), ('sell3', u[19].confirmed_dt))
         u,b,now=sample(PRICES[:19]+[73,67,69,63])
         chain=analyze_point_chain(u,b,now,'main')
         self.assertEqual([p.kind for p in chain.third_points],['sell3'])
@@ -242,7 +252,7 @@ class TestAutomaticFirstChain(unittest.TestCase):
 
     def test_flat_type_is_reported_without_joining_across_it(self):
         """平端点是有效走势类型, 不能猜方向; 先前有效点保留且诊断可见。"""
-        u,b,now=sample(PRICES+[PRICES[-1]])
+        u,b,now=sample(PRICES+[77,77])
         flat=u[-1]
         u[-1]=ConfirmedMoveType(flat.move_id,'base','consolidation',None,
             flat.start_dt,flat.end_dt,flat.start_price,flat.end_price,

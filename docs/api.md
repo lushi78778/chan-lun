@@ -308,6 +308,14 @@ docstring 与模块测试。
 候选区间取三组价格包络的交集。两个事件的确认时间均指候选证据可见，
 不提供上层走势完成时间。
 
+1.3.0 起，`analyze_point_chain.third_points` 用于判定课108构造结束，
+要求引发中枢首三段之后首次反向回试全段与核心严格分离。点位保留
+回试端点，确认不早于中枢、锚点及所用次级走势全部可见的时间。
+独立 `find_third_points`、二三合一和笔级候选沿用课20守价条件，允许触沿。
+`track_zhongyin` 的 `bs3` 同样要求分离，使用连续的 `start_price/end_price`
+或 `start_value/end_value` 判断离开及反向回试。有时间字段时端点时间也须衔接。
+仅有 high/low 可跟踪区间，无法确认结束。序号表示输入位置，调用方负责截断。
+
 1.3.0 起，后枢延伸时首次触及前枢波动，`track_zs` 在当次 `extend`
 或 `upgrade_9` 的 `detail` 增记 `relation="expand"` 和 `expand_zs`。
 仅触沿时保留单点候选。`track_center_lineage` 指定 `upper_level`

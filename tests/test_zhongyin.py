@@ -110,15 +110,26 @@ class TestTrackZhongYin(unittest.TestCase):
     def test_bs3_up(self):
         """回抽不回中枢(整体在上方): 第三类买点, 中阴向上结束"""
         units = [U(0, 4), U(1, 5), U(2, 6), U(5, 7), U(4.5, 6.5)]
+        self.assertEqual(track_zhongyin(units).stage, "center")  # 只有区间
+        units[3:] = [U(3, 7), U(4.5, 7)]
+        units[3].start_price, units[3].end_price = 3, 7
+        units[4].start_price, units[4].end_price = 7, 4.5
+        self.assertEqual(track_zhongyin(units[:4]).leave_start, 3)
         r = track_zhongyin(units)
         self.assertEqual(r.stage, "ended")
         self.assertEqual(r.end_signal, ("bs3", "up"))
         self.assertIn((4, "bs3"), r.events)
+        units[4].low = 4
+        self.assertEqual(track_zhongyin(units).stage, "center")  # 触沿
+        units[4].low, units[4].high, units[4].end_price = 7, 8, 8
+        self.assertEqual(track_zhongyin(units).stage, "center")  # 同向
         self.assertEqual(r.seg, (0, 3))  # bs3 单元归下一走势
 
     def test_bs3_down(self):
         """回抽不回中枢(整体在下方): 第三类卖点, 中阴向下结束"""
-        units = [U(2, 6), U(1, 5), U(0, 4), U(-2, 0), U(-1, 1.5)]
+        units = [U(2, 6), U(1, 5), U(0, 4), U(-2, 3), U(-2, 1.5)]
+        units[3].start_value, units[3].end_value = 3, -2
+        units[4].start_value, units[4].end_value = -2, 1.5
         r = track_zhongyin(units)
         self.assertEqual(r.stage, "ended")
         self.assertEqual(r.end_signal, ("bs3", "down"))

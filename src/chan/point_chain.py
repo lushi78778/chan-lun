@@ -4,11 +4,12 @@
 课101的二三合一使用原趋势最后中枢; 课108底部完成使用该一买
 引发的中枢。这里分别保留previous_center和causal_center, 不将时间
 最近的任意中枢指派给点位。引发中枢取锚点起连续已完成次级走势
-中首次三段交集, 形成边界和身份冻结; 后续扩展不回写此中枢。
+中首次三段交集, 形成边界和身份冻结; 后续扩展不回写此中枢。课38延伸结束须回试全段不触核心，
+单独的课20守沿价格条件允许相等。
 不处理更大级别中枢重组的身份继承, 不自动证明基础走势的真实性。
 """
 from collections import namedtuple
-from chan._intervals import _range3
+from chan._intervals import _find_center, _range3
 import json
 
 from chan.bars import _bar_time
@@ -17,7 +18,7 @@ from chan.completion import _visible_units
 from chan.first import FirstPoint, find_first_points
 from chan.second import (ConfirmedCenter, ConfirmedMove, SecondPointContext,
                          _price, _text, _time, find_second_points)
-from chan.third import ThirdPointContext, find_third_points
+from chan.third import ThirdPointContext, _first_third
 
 
 class PointContext(namedtuple('PointContextBase',
@@ -154,6 +155,21 @@ def first_point_contexts(units, first_points, as_of, level):
     return out
 
 
+def _formation_third(moves, context, kind):
+    """课38、61、108：成枢三段之后首次不回核心，按最晚证据结束构造。"""
+    center = context.causal_center
+    if center is None:
+        return []
+    first = _find_center(moves, 0)
+    if first is None:
+        return []  # 有向前缀被平端点截断。
+    p = context.first_point
+    ctx = ThirdPointContext(p.point_id, p.level, p.sub_level, center)
+    start = _time(moves[first + 2].end_dt, kind)
+    third = _first_third(moves[first + 3:], ctx, kind, start, allow_touch=False)
+    return [third] if third is not None else []
+
+
 def _handover_dt(points, point):
     """同侧后继一类点的最早确认时刻; 课101新锚点接管中阴的移交点。
 
@@ -190,8 +206,7 @@ def analyze_point_chain(units, bars, as_of, level, zero_axis_ratio=0.005):
     for c in contexts:
         p = c.first_point
         moves = _directed_prefix(visible, p.dt)
-        related = (find_third_points(moves, [ThirdPointContext(p.point_id, level,
-                   p.sub_level, c.causal_center)], as_of) if c.causal_center else [])
+        related = _formation_third(moves, c, kind)
         thirds.extend(related)
         event = FormationEvent(p.kind, p.confirmed_dt, level,
                                c.causal_center.center_id if c.causal_center else None)

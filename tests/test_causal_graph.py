@@ -156,7 +156,8 @@ class TestRoundGraph(unittest.TestCase):
         self.assertEqual(dot, causal_graph_dot(round_chain=rounds))
         # 两轮节点: side 与课108构造 phase 入标签
         self.assertIn('  "%s" [label="buy completed"];' % _esc(r1.round_id), dot)
-        self.assertIn('  "%s" [label="buy completed"];' % _esc(r2.round_id), dot)
+        # 第二轮只触上沿59.6，尚无脱离核心的回试。
+        self.assertIn('  "%s" [label="buy constructing"];' % _esc(r2.round_id), dot)
         # 移交边: 旧轮 -> 新轮, 登记移交时刻
         self.assertIn('  "%s" -> "%s" [label="handover %s"];'
                       % (_esc(r1.round_id), _esc(r2.round_id),

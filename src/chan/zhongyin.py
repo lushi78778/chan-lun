@@ -49,6 +49,7 @@
 import math
 from typing import Any, Dict, List, Optional, Tuple
 
+from chan.third import _departure_side, _holds_return
 from chan._intervals import _find_center, _first_nine_overlap, _overlap_center, _range3
 
 __all__ = [
@@ -75,11 +76,9 @@ class ZhongYinResult(object):
         center      -- (zd, zg) 高一级别中枢区间, 未成为 None
         n_units     -- 中枢参与单元数(组成 3 段 + 延伸段)
         upgraded    -- 出现连续九段共同重叠的重组提示, 不证明级别或走势完成
-        leave_start -- 离开段首单元索引(挂起未确认), 无则 None
+        leave_start -- 离开或待核区间的首单元索引，无则 None
         end_signal  -- ("bs3", "up"/"down"): 第三类买卖点方向; 未结束
-                       None。防御分支 ("bs3", "none") 在输入几何上
-                       不可达(_overlap_center 已覆盖该情形), 仅为
-                       防御性兜底, 正常调用不会出现
+                       None。触沿仍有交集，不结束中阴。
         events      -- [(unit_idx, kind)] 事件流:
                        center_formed / extend / leave_pending /
                        return_to_center(离开失败) / upgrade / bs3
@@ -118,15 +117,16 @@ def track_zhongyin(units):
     """中阴阶段状态机(课 89)
 
     输入: 某级别走势类型完成后的次级别单元序列(线段 XD 或次级别
-    走势类型 MoveType, 只需 low/high/direction 属性)。
+    走势类型)。low/high 可跟踪交集。结束须有连续端点 start_price/end_price
+    或 start_value/end_value，缺失时不以连续两个枢外区间代替离开回试。
 
     演化:
         1. 等待高一级别中枢: 最早三个连续单元价格区间重叠(课 35/
            89, 100% 必然先出现) -> stage="center";
-        2. 后续单元与中枢区间重叠 -> 延伸(离开挂起时 = 离开失败
+        2. 后续单元与中枢重叠且未穿出 -> 延伸(离开挂起时 = 离开失败
            回抽进中枢, 中枢震荡继续);
-        3. 单元脱离中枢区间 -> 离开挂起(leave_pending);
-        4. 离开后的回抽单元不回中枢区间 -> 第三类买卖点:
+        3. 穿出核心的有向单元或脱离核心的待核区间 -> 离开挂起(leave_pending);
+        4. 从核心离开后的紧邻反向单元不回中枢区间 -> 第三类买卖点:
            回抽整体在中枢上方 -> ("bs3", "up"), 下方 -> ("bs3",
            "down"), stage="ended"(课 89"总要面临某一个级别的第三
            买卖点去结束这个中枢震荡");
@@ -154,37 +154,40 @@ def track_zhongyin(units):
 
     while k < n:
         u = units[k]
-        if _overlap_center(u, center):
-            # 课 89: 离开后回抽进中枢 = 离开失败(中枢震荡继续)
-            if leave_start is not None:
+        overlaps = _overlap_center(u, center)
+        returned = leave_start is not None and overlaps
+        previous_count = n_units
+        if leave_start is not None:
+            leave = units[leave_start]
+            side = _departure_side(leave, center)
+            if _holds_return(leave, u, center, side, allow_touch=False):
+                end_signal = ("bs3", side)
+                events.append((k, "bs3"))
+                last = k - 1
+                break
+            if overlaps:
                 events.append((k, "return_to_center"))
+                if side is not None:
+                    n_units += 1  # 回到核心才将先前跨沿的一段计入震荡。
                 leave_start = None
-            else:
+        if not overlaps:
+            run_start = k + 1
+        if not overlaps or _departure_side(u, center) is not None:
+            # 课61第四段可以从核心内出发。枢外区间本身不能证明发生了回试。
+            if leave_start is None or _overlap_center(units[leave_start], center):
+                leave_start = k
+                events.append((k, "leave_pending"))
+        else:
+            if not returned:
                 events.append((k, "extend"))
             n_units += 1
-            if (not upgraded and k + 1 - run_start >= UPGRADE_UNITS
-                    and _first_nine_overlap(units, run_start, k + 1, k) is not None):
-                upgraded = True
-                events.append((k, "upgrade"))
-        else:
-            if leave_start is None:
-                # 首个脱离中枢区间的单元: 离开挂起
-                leave_start = k
-                run_start = k + 1
-                events.append((k, "leave_pending"))
-            else:
-                # 离开后的下一单元仍不回中枢 = 回抽不回中枢区间,
-                # 第三类买卖点(课 101 语义): 中阴结束
-                if u.low > center[1]:
-                    end_signal = ("bs3", "up")     # 回抽在中枢上方
-                elif u.high < center[0]:
-                    end_signal = ("bs3", "down")   # 回抽在中枢下方
-                else:  # 防御: 几何上不可达(_overlap_center 已覆盖)
-                    end_signal = ("bs3", "none")
-                events.append((k, "bs3"))
-                last = k - 1  # bs3 单元属于下一走势, 不计入中阴
-                k = n         # 结束
-                break
+        # 跨沿待核段须回归后才参与九段重叠，补查本次纳入的全部窗口。
+        stop = k + 1 if leave_start is None else k
+        added = n_units - previous_count
+        if (added and not upgraded and stop - run_start >= UPGRADE_UNITS
+                and _first_nine_overlap(units, run_start, stop, stop - added) is not None):
+            upgraded = True
+            events.append((k, "upgrade"))
         last = k
         k += 1
 
