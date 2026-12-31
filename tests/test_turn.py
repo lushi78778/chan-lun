@@ -4,9 +4,9 @@
 覆盖分支:
 - classify_bc_turn 下跌三分支(BREAK 回抽进中枢区间/EXPANSION 只触
   DD/SUB_FLOOR 未及 DD)+ 端点触及边界(==ZD / ==DD)+ 0.12.2 修正区
-  (反弹高点落在 [ZD, ZG) 亦转折);
+  (反弹高点落在 [ZD, ZG) 亦归入 TURN_BREAK);
 - 上涨镜像三分支 + 边界(==ZG / ==GG)+ 修正区(回落低点 (ZD, ZG]);
-- candidates 仅转折时非空;
+- 首波保留三种后续可能;
 - 非法 trend 抛 ValueError;
 - ZS 实例与鸭子对象通吃;
 - guaranteed_rebound_gap 下跌/上涨/负值/比例无定义(None)。
@@ -42,17 +42,17 @@ class TestClassifyDown(unittest.TestCase):
     """trend='down'(下跌背驰, 一买后反弹)三分类"""
 
     def test_break_pull_into_center(self):
-        # 反弹高点回到中枢区间(越过 ZG) -> 转折, 最弱情况排除
+        # 反弹高点回到中枢区间(越过 ZG) -> 回到核心，仍保留扩展
         r = classify_bc_turn(_center(), _Pull(8.0, 11.5), "down")
         self.assertEqual(r["kind"], TURN_BREAK)
-        self.assertEqual(r["candidates"], TURN_CANDIDATES)
+        self.assertEqual(r["candidates"], [TURN_EXPANSION] + TURN_CANDIDATES)
 
     def test_break_zone_within_center_range(self):
         # 0.12.2 修正区: 反弹高点落在 [ZD, ZG) 也算回到中枢区间
         # (课 29 "是否重新回抽最后一个中枢里", 界在 ZD 不在 ZG)
         r = classify_bc_turn(_center(), _Pull(8.5, 10.5), "down")
         self.assertEqual(r["kind"], TURN_BREAK)
-        self.assertEqual(r["candidates"], TURN_CANDIDATES)
+        self.assertEqual(r["candidates"], [TURN_EXPANSION] + TURN_CANDIDATES)
 
     def test_break_boundary_touch_zd(self):
         # 端点触及口径: high == ZD 算回到中枢区间
@@ -60,10 +60,10 @@ class TestClassifyDown(unittest.TestCase):
         self.assertEqual(r["kind"], TURN_BREAK)
 
     def test_expansion_only_dd(self):
-        # 只触及 DD(9 <= high < 10) -> 最后中枢级别扩展(最弱反弹)
+        # 只触及 DD(9 <= high < 10) -> 最后中枢级别扩展倾向
         r = classify_bc_turn(_center(), _Pull(8.5, 9.5), "down")
         self.assertEqual(r["kind"], TURN_EXPANSION)
-        self.assertEqual(r["candidates"], [])
+        self.assertEqual(r["candidates"], [TURN_EXPANSION] + TURN_CANDIDATES)
 
     def test_expansion_boundary_touch_dd(self):
         # high == DD 算触及(课 29 "反弹一定触及 DD 之上"的下界)
@@ -71,12 +71,12 @@ class TestClassifyDown(unittest.TestCase):
         self.assertEqual(r["kind"], TURN_EXPANSION)
 
     def test_sub_floor_below_dd(self):
-        # 反弹连 DD 都不及 -> 定理保证之外, 标记供核查
+        # 反弹连 DD 都不及 -> 首波尚未触及, 标记供核查
         r = classify_bc_turn(_center(), _Pull(7.0, 8.9), "down")
         self.assertEqual(r["kind"], TURN_SUB_FLOOR)
 
     def test_expansion_vs_break_distinction(self):
-        # 课 29: 是否重新回抽到最后中枢里是扩展/转折的分水岭, 界在 ZD
+        # 课 29: 是否重新回抽到最后中枢里是首波位置的分界, 界在 ZD
         c = _center(zd=100.0, zg=110.0, gg=115.0, dd=95.0)
         self.assertEqual(
             classify_bc_turn(c, _Pull(90.0, 99.9), "down")["kind"],
@@ -90,16 +90,16 @@ class TestClassifyUp(unittest.TestCase):
     """trend='up'(上涨背驰, 一卖后回落)镜像三分类"""
 
     def test_break_pull_into_center(self):
-        # 回落低点回到中枢区间(穿过 ZD) -> 转折
+        # 回落低点回到中枢区间(穿过 ZD) -> 仍保留扩展
         r = classify_bc_turn(_center(), _Pull(9.5, 13.0), "up")
         self.assertEqual(r["kind"], TURN_BREAK)
-        self.assertEqual(r["candidates"], TURN_CANDIDATES)
+        self.assertEqual(r["candidates"], [TURN_EXPANSION] + TURN_CANDIDATES)
 
     def test_break_zone_within_center_range(self):
         # 0.12.2 修正区: 回落低点落在 (ZD, ZG] 也算回到中枢区间
         r = classify_bc_turn(_center(), _Pull(10.5, 13.0), "up")
         self.assertEqual(r["kind"], TURN_BREAK)
-        self.assertEqual(r["candidates"], TURN_CANDIDATES)
+        self.assertEqual(r["candidates"], [TURN_EXPANSION] + TURN_CANDIDATES)
 
     def test_break_boundary_touch_zg(self):
         # 端点触及口径: low == ZG 算回到中枢区间
@@ -107,7 +107,7 @@ class TestClassifyUp(unittest.TestCase):
         self.assertEqual(r["kind"], TURN_BREAK)
 
     def test_expansion_only_gg(self):
-        # 只触及 GG(11 < low <= 12) -> 级别扩展(最弱回落)
+        # 只触及 GG(11 < low <= 12) -> 级别扩展倾向
         r = classify_bc_turn(_center(), _Pull(11.5, 13.0), "up")
         self.assertEqual(r["kind"], TURN_EXPANSION)
 
@@ -116,7 +116,7 @@ class TestClassifyUp(unittest.TestCase):
         self.assertEqual(r["kind"], TURN_EXPANSION)
 
     def test_sub_floor_above_gg(self):
-        # 回落连 GG 都不及 -> 定理保证之外
+        # 回落连 GG 都不及 -> 首波尚未触及
         r = classify_bc_turn(_center(), _Pull(12.1, 14.0), "up")
         self.assertEqual(r["kind"], TURN_SUB_FLOOR)
 
@@ -141,6 +141,7 @@ class TestInputs(unittest.TestCase):
                           (_Pull(7.0, 8.9),)):
             r = classify_bc_turn(_center(), kind_args[0], "down")
             self.assertTrue(r["note"])
+            self.assertCountEqual(r["candidates"], ["expansion", "consolidation", "counter_trend"])
 
 
 class TestGuaranteedGap(unittest.TestCase):

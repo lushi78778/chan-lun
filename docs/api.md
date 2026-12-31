@@ -187,8 +187,8 @@ docstring 与模块测试。
 | 常量 | 值 | 用途 |
 |---|---|---|
 | `REASON_BC` / `REASON_STRONGER` / `REASON_NO_EXTREME` / `REASON_WEAK_SIGN` / `REASON_NOT_NESTED` / `REASON_EMPTY` | `bc` / `stronger` / `no_new_extreme` / `weak_sign` / `not_nested` / `empty` | `nested_bc` 各级判定原因 |
-| `TURN_BREAK` / `TURN_EXPANSION` / `TURN_SUB_FLOOR` | `turn` / `expansion` / `sub_floor` | 背驰-转折三分类 |
-| `TURN_CANDIDATES` | `['consolidation', 'counter_trend']` | turn 后续候选 |
+| `TURN_BREAK` / `TURN_EXPANSION` / `TURN_SUB_FLOOR` | `turn` / `expansion` / `sub_floor` | 背驰后首波触及范围 |
+| `TURN_CANDIDATES` | `['consolidation', 'counter_trend']` | 原走势完成后的两种转折方向，不含末枢扩展 |
 | `STAGE_WITHIN` / `STAGE_STRONG` / `STAGE_SUB_BS3` / `STAGE_BREAKOUT` | `within` / `strong` / `sub_bs3` / `breakout` | 小转大四阶段 |
 | `KISS_FLY` / `KISS_LIP` / `KISS_WET` | `fly` / `lip` / `wet` | 均线吻三分类 |
 | `ALIGN_UP` / `ALIGN_DOWN` | `up` / `down` | 多头/空头排列 |
@@ -255,6 +255,11 @@ docstring 与模块测试。
 避免内置sum的跨版本末位差异及有限均值的中间求和溢出；不按手/股
 取整，也不增加量比门槛容差。贴近实际量比的自定义上限可能得到
 修正后的不同候选，升级须固定输入/参数逐前缀比较（见迁移指南）。
+
+1.3.0 起，`classify_bc_turn` 的 `kind` 仅标记首波位置。
+`turn` 表示已达末枢核心，`expansion` 表示已达波动范围但未回核心，
+`sub_floor` 表示尚未触及波动范围。每次返回的 `candidates` 为
+`[TURN_EXPANSION] + TURN_CANDIDATES`，不表示概率排序或最终确认。
 
 1.3.0 起，课35中枢按闭区间交集判定。`ZD == ZG` 的中枢可传入二、三类
 点和因果链。严格背驰及辅助一类点不再仅因零宽返回 `zero_width_center`。

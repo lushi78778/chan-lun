@@ -635,7 +635,7 @@ BOLL 阈值和震荡估计都是辅助口径，BOLL 提示不等同于 `bs` 的�
 | 模块 | 主要入口 | 输入/输出职责 |
 |---|---|---|
 | `strength` | `sma_series`、`ma_areas`、`MaArea`、`find_ma_bc`、`avg_strength_state`、`MaStrengthState` | 两条均线差值面积、同向力度比较、形成中的平均力度 |
-| `turn` | `classify_bc_turn`、`guaranteed_rebound_gap` | 背驰后转折三分类与回拉幅度条件 |
+| `turn` | `classify_bc_turn`、`guaranteed_rebound_gap` | 背驰后首波位置与回拉幅度条件 |
 | `minor_turn` | `classify_minor_turn` | 小级别背驰引发大级别转折的阶段分类 |
 | `kiss` | `alignment_series`、`classify_kiss`、`find_kisses`、`KissEvent` | 两均线体位与飞吻/唇吻/湿吻，保留吻次序和量能原料 |
 | `gap` | `Gap`、`find_gaps`、`classify_gap` | 原始 K 线缺口与基于可见后续行情的力度分类 |
@@ -691,8 +691,14 @@ flip_confirm=0.5)` 返回吻事件。`alignment_series` 的 `up/down` 分别表�
 当日收盘；原图数值、独立算术及差异见
 [仓库验收索引](https://github.com/lushi78778/chan-lun/blob/main/validation/README.md)。
 
-`classify_bc_turn` 接收原中枢、后续回拉、原趋势方向；`classify_minor_turn`
-还可接收次级中枢和三类点信息。分类保留必要条件与充分证据的区别。
+`classify_bc_turn` 接收原趋势末枢、已完成的首次次级别回拉和原趋势方向。
+例如下跌背驰后，末枢波动最低点 DD 为 9，核心下沿 ZD 为 10。
+首波反弹到 8.9 时尚未触及 DD，需继续观察。到 9.5 时末枢扩展的可能性
+较大。到 10 时已触及核心，仍不能排除扩展。上涨背驰后按 GG、ZG 镜像。
+末枢扩展属于原走势延续。区分更大级别盘整和反趋势还需观察原走势是否
+完成、后续中枢和突破后的第三类点。首次回拉不能独立完成这一判定。
+
+`classify_minor_turn` 还可接收次级中枢和三类点信息。
 缺口最终如何回补依赖后续输入；回放时只能使用当时已知行情。
 
 ### 6.8 固定两级与任意多级区间套

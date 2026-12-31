@@ -6,29 +6,10 @@
     "缠中说禅背驰-转折定理: 某级别趋势的背驰将导致该趋势最后一个
     中枢的级别扩展、该级别更大级别的盘整或该级别以上级别的反趋势。"
 
-即某级别趋势背驰(第一类买/卖点)后, 完全分类为三种结果:
-
-    一、该趋势最后一个中枢的级别扩展——最弱反弹: 反弹只触及最后
-        一个中枢的 DD(下跌情形)/GG(上涨情形), 未重新回到中枢区间
-        [ZD, ZG] 内, 最后中枢将扩展成更大级别中枢;
-    二、该级别更大级别的盘整——反弹至少重新回抽到最后一个中枢里,
-        "下跌+盘整", 盘整的中枢级别一定大于下跌中的中枢级别;
-    三、该级别以上级别的反趋势——"下跌+上涨", 上涨中枢不一定大于
-        下跌中枢。
-
-判别关键(课 29 明示):
-
-    "关键就是看反弹中第 1 个前趋势最后一个中枢级别的次级别走势
-    (例如前面的下跌是 5 分钟级别, 就看 1 分钟级别的第 1 次反弹),
-    是否重新回抽最后一个中枢里, 如果不能, 那第一种情况的可能就很
-    大了, 而且也证明反弹的力度值得怀疑"(有效性很大但非绝对; 原文
-    备注: 第一次次级别回抽即使回到中枢, 也有可能是级别扩展)。
-
-第一波回抽回到中枢只排除第一种最弱情况, 二/三之间的区分要看后续
-演化(课 29: "关键看突破第一个中枢后是否形成第三类买点"), 由调用
-方结合中枢/买卖点模块判定, 本模块返回 candidates 候选。
-
-端点触及口径与包内一致: 端点相等算触及/覆盖。
+末枢扩展属于原走势的延续。更大级别盘整或反趋势则涉及原走势
+完成后的连接。课29以首个次级别走势是否回到末枢作为观察线索，
+明确说明这种判别并不绝对。首次回到核心仍可能发生级别扩展。
+应结合后续走势完成、中枢演化及突破后的第三类点继续区分。
 """
 
 from typing import Any, Dict, List, Optional
@@ -38,17 +19,12 @@ __all__ = [
     "TURN_CANDIDATES", "classify_bc_turn", "guaranteed_rebound_gap",
 ]
 
-# 结果一: 该趋势最后一个中枢的级别扩展(最弱反弹, 只触及 DD/GG)
-TURN_EXPANSION = "expansion"
-# 结果二/三: 转折(第一波回抽重新回到最后中枢里)
-#     二/三的进一步区分要看后续演化, 见 TURN_CANDIDATES
-TURN_BREAK = "turn"
-# 反弹/回落连 DD/GG 都触及不到——定理保证"反弹一定达到 DD 之上",
-# 该情形在理论完备分类之外, 标记供调用方核查(次级别单元未走完/
-# 数据不完整/中枢识别有误)
-TURN_SUB_FLOOR = "sub_floor"
+# 兼容既有取值。kind 只描述首波触及的位置，不能确认最终走势。
+TURN_EXPANSION = "expansion"  # 触及波动范围，未回核心
+TURN_BREAK = "turn"          # 回到核心或越过近侧边界
+TURN_SUB_FLOOR = "sub_floor"  # 尚未触及波动范围
 
-# 转折(二/三)的两种候选: 更大级别盘整 / 该级别以上级别的反趋势
+# 原走势完成后两种转折方向，公开常量保持不变。
 TURN_CANDIDATES: List[str] = ["consolidation", "counter_trend"]
 
 
@@ -63,105 +39,37 @@ def _center_bounds(center: Any) -> tuple:
 
 def classify_bc_turn(center: Any, first_pull: Any,
                      trend: str) -> Dict[str, Any]:
-    """背驰-转折定理三分类(课 29)
+    """课29：观察趋势背驰后的首个次级别反弹或回落。
 
-    对某级别趋势背驰后的第一波次级别回抽/反弹分类:
-
-    参数:
-        center: 趋势最后一个中枢(需有 zd/zg/gg/dd 属性, 如 chan.ZS)
-        first_pull: 第一波次级别回抽/反弹单元(需有 low/high 属性,
-            笔/线段/走势类型通吃)
-        trend: 被背驰趋势的方向——
-            "down" = 下跌趋势背驰(第一类买点后, first_pull 为反弹);
-            "up"   = 上涨趋势背驰(第一类卖点后, first_pull 为回落)。
-
-    返回(dict):
-        kind: TURN_EXPANSION / TURN_BREAK / TURN_SUB_FLOOR;
-        candidates: kind==TURN_BREAK 时的两种候选
-            (["consolidation", "counter_trend"]), 其余为 [];
-        note: 中文说明。
-
-    分类规则(trend="down", 反弹端点 high):
-        high >= ZD      -> TURN_BREAK(反弹重新回抽到最后中枢里, 回到
-            中枢区间 [ZD, ZG], 最弱情况排除);
-        DD <= high < ZD -> TURN_EXPANSION(只触及 DD, 未重新回到中枢
-            区间, 最后中枢级别扩展, 课 29 "背弛后最弱的反弹");
-        high < DD       -> TURN_SUB_FLOOR(定理保证之外, 供核查)。
-    trend="up" 镜像(回落端点 low): low <= ZG -> TURN_BREAK; ZG < low
-    <= GG -> TURN_EXPANSION(只触及 GG); low > GG -> TURN_SUB_FLOOR。
-
-    边界口径(课 29): 转折判据为"是否重新回抽最后一个中枢里", 即
-    反弹端点进入中枢区间 [ZD, ZG]——触及区间边界(ZD/ZG)即算回到
-    区间(端点触及口径), 并不要求越过整个区间到对侧。0.12.2 修正了
-    此前以对侧边界(ZG/ZD)为转折界的过严口径: 反弹高点落在
-    [ZD, ZG) / 回落低点落在 (ZD, ZG] 时旧版误判 TURN_EXPANSION,
-    现判 TURN_BREAK。
-
-    first_pull 应为已完成的次级别单元(课 29 判别对象是"反弹中
-    第 1 个前趋势最后一个中枢级别的次级别走势"); 进行中单元端点
-    会随演化漂移, 分类仅以调用方给定端点为准。
+    center 为原趋势末枢，须有 zd/zg/gg/dd。first_pull 应为已完成的
+    首个次级别走势。调用方负责级别、起点和完成证据。进行中极值可变。
+    trend="down" 看反弹高点，trend="up" 看回落低点，含边界。
+    返回 kind（首波位置）、candidates（后续可能结果，无概率排序）
+    与 note（说明）。首波不足以确认或排除末枢扩展。
     """
     zd, zg, gg, dd = _center_bounds(center)
     if trend == "down":
-        # 下跌背驰后看反弹高点(第一波次级别反弹)
         high = float(first_pull.high)
-        if high >= zd:
-            # 课 29: "反弹至少要重新触及最后一个中枢, 这样, 将发生
-            # 转折" + "是否重新回抽最后一个中枢里"——回到区间 [ZD, ZG]
-            return {
-                "kind": TURN_BREAK,
-                "candidates": list(TURN_CANDIDATES),
-                "note": ("第一波次级别反弹重新回抽到最后中枢里(回到"
-                         "中枢区间), 最弱情况(级别扩展)基本排除; 更大"
-                         "级别盘整或该级别以上反趋势, 区分看突破后是"
-                         "否第三类买点"),
-            }
-        if high >= dd:
-            # 课 29: "只触及最后一个中枢的 DD=min(dn)的反弹, 就是背弛
-            # 后最弱的反弹, 将把最后一个中枢变成一个级别上的扩展"
-            return {
-                "kind": TURN_EXPANSION,
-                "candidates": [],
-                "note": ("反弹只触及最后中枢 DD 未重新回抽到中枢区间"
-                         "里, 最后中枢将级别扩展(最弱反弹), 反弹力度"
-                         "值得怀疑"),
-            }
-        # 课 29: "该反弹一定触及最后一个中枢的 DD...否则就等于在下面
-        # 又至少形成一个新的中枢, 与上中枢是最后一个矛盾"
-        return {
-            "kind": TURN_SUB_FLOOR,
-            "candidates": [],
-            "note": ("反弹未及最后中枢 DD, 超出定理保证(次级别单元未"
-                     "完成/数据不完整/中枢识别有误), 请核查"),
-        }
-    if trend == "up":
-        # 上涨背驰后看回落低点(第一波次级别回落), 镜像: 回到中枢
-        # 区间 [ZD, ZG] 的界在上沿 ZG
+        reached_core, reached_wave = high >= zd, high >= dd
+        pull, core, wave = "反弹", "ZD", "DD"
+    elif trend == "up":
         low = float(first_pull.low)
-        if low <= zg:
-            return {
-                "kind": TURN_BREAK,
-                "candidates": list(TURN_CANDIDATES),
-                "note": ("第一波次级别回落重新回抽到最后中枢里(回到"
-                         "中枢区间), 最弱情况(级别扩展)基本排除; 更大"
-                         "级别盘整或该级别以上反趋势, 区分看突破后是"
-                         "否第三类卖点"),
-            }
-        if low <= gg:
-            return {
-                "kind": TURN_EXPANSION,
-                "candidates": [],
-                "note": ("回落只触及最后中枢 GG 未重新回抽到中枢区间"
-                         "里, 最后中枢将级别扩展(最弱回落), 回落力度"
-                         "值得怀疑"),
-            }
-        return {
-            "kind": TURN_SUB_FLOOR,
-            "candidates": [],
-            "note": ("回落未及最后中枢 GG, 超出定理保证(次级别单元未"
-                     "完成/数据不完整/中枢识别有误), 请核查"),
-        }
-    raise ValueError("trend 必须为 'down' 或 'up', 实际: %r" % (trend,))
+        reached_core, reached_wave = low <= zg, low <= gg
+        pull, core, wave = "回落", "ZG", "GG"
+    else:
+        raise ValueError("trend 必须为 'down' 或 'up', 实际: %r" % (trend,))
+
+    if reached_core:
+        kind = TURN_BREAK
+        note = "首波{}已达末枢核心边界 {}，仍可能发生级别扩展。".format(pull, core)
+    elif reached_wave:
+        kind = TURN_EXPANSION
+        note = "首波{}已达 {}，未回末枢核心，级别扩展的可能性较大，尚未确认。".format(pull, wave)
+    else:
+        kind = TURN_SUB_FLOOR
+        note = "首波{}尚未触及 {}，需继续观察后续走势并核对末枢与背驰前提。".format(pull, wave)
+    return {"kind": kind, "candidates": [TURN_EXPANSION] + TURN_CANDIDATES,
+            "note": note}
 
 
 def guaranteed_rebound_gap(center: Any, price: float,
