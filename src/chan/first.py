@@ -16,6 +16,7 @@ from chan.bars import _bar_time, validate_bars
 from chan.bc import _positive_area, macd_series
 from chan.completion import _visible_units, confirm_level_up
 from chan.recurse import _level_up_traced
+from chan.third import check_leave_third
 from chan.second import ConfirmedCenter, _price, _time
 from chan._series import _finite_number
 
@@ -82,22 +83,6 @@ def _tail(units, span, direction):
         if _net(units[i]) == opposite:
             return i
     return None
-
-
-def check_leave_third(leave, kind):
-    """c内末中枢次级别三类买卖点判定(课37; 课20三类口径)。
-
-    c由末中枢最后回抽之后的单元组成(_tail保证末中枢覆盖区间内
-    其后无反向单元), c内反向单元不与末中枢区间重叠(重叠则该单元
-    延伸覆盖或触发提前完成切分), 其前一单元端点必在区间外, 故
-    恰构成"离开结束于区间外+首次回试不重回"的三类结构, 触沿不
-    发生。返回c是否含三类回试。
-    """
-    opposite = 'down' if kind == 'up' else 'up'
-    for unit in leave:
-        if _net(unit) == opposite:
-            return True
-    return False
 
 
 def _new_extreme_state(leave, kind, prior):
@@ -223,7 +208,7 @@ def scan_first_points(units, bars, as_of, level, zero_axis_ratio=0.005):
         if _net(leave[-1]) != trend.kind:
             excluded.append((trend.move_id, 'no_directional_compare_legs'))
             continue
-        if not check_leave_third(leave, trend.kind):
+        if not check_leave_third(leave, trend.kind, trend.centers[-1]):
             excluded.append((trend.move_id, 'no_third_point_in_leave'))
             continue
         price = _price(leave[-1].end_price)

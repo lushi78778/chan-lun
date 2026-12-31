@@ -326,6 +326,10 @@ docstring 与模块测试。
 要求引发中枢首三段之后首次反向回试全段与核心严格分离。点位保留
 回试端点，确认不早于中枢、锚点及所用次级走势全部可见的时间。
 独立 `find_third_points`、二三合一和笔级候选沿用课20守价条件，允许触沿。
+`scan_strict_divergence` 和 `scan_first_points` 在末枢形成后的 c 内
+复用相邻离开与回试判据，要求回试区间严格脱离且方向与趋势相配。
+首个全段脱离单元不能配对时，开放尾部 `leave_third_point=None`。
+已完成项检查到该条件时记 `no_third_point_in_leave`。
 `track_zhongyin` 的 `bs3` 同样要求分离，使用连续的 `start_price/end_price`
 或 `start_value/end_value` 判断离开及反向回试。有时间字段时端点时间也须衔接。
 仅有 high/low 可跟踪区间，无法确认结束。序号表示输入位置，调用方负责截断。

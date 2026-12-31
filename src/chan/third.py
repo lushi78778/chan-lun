@@ -72,6 +72,26 @@ def _holds_return(leave, pull, center, side, allow_touch):
     return end > start and (pull.high <= center[0] if allow_touch else pull.high < center[0])
 
 
+def _third_side(leave, pull, bounds, structural):
+    """课20、37、61：同一中枢的相邻离开和回试。结构结束须严格脱离。"""
+    side = _departure_side(leave, bounds)
+    if _holds_return(leave, pull, bounds, side, allow_touch=not structural):
+        return side
+    return None
+
+
+def check_leave_third(leave, kind, bounds):
+    """课37的 c 始于末枢形成后的离开，首个全段脱离单元须为独立回试。
+
+    课61的成枢三段由调用方从 c 中排除。此前仍与核心相交的单元
+    可以穿出边界，首个全段脱离单元只能和紧邻前段配对。
+    """
+    for i, pull in enumerate(leave):
+        if not _overlap_center(pull, bounds):
+            return i > 0 and _third_side(leave[i-1], pull, bounds, structural=True) == kind
+    return False
+
+
 def find_third_points(moves, contexts, as_of):
     """按观察时点判定首离开/首回试, 上下镜像且触沿允许(课20)。
 
@@ -123,11 +143,11 @@ def _first_third(group, context, kind, start, structural):
             continue
         confirmed = max((confirmed, leave.confirmed_dt, pull.confirmed_dt),
                         key=lambda dt: _time(dt, kind))
-        side = _departure_side(leave, bounds)
         if structural and not _overlap_center(leave, bounds):
             # 已有完整成枢前史。首次整段脱离后，旧枢不能再借后续走势出点。
             break
-        if _holds_return(leave, pull, bounds, side, allow_touch=not structural):
+        side = _third_side(leave, pull, bounds, structural)
+        if side is not None:
             return ThirdPoint('buy3' if side == 'up' else 'sell3', context.context_id,
                               center.center_id, context.level, pull.end_dt, pull.end_price,
                               confirmed, leave.move_id, pull.move_id)

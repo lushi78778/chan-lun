@@ -31,11 +31,9 @@
                    否则背驰不存在(课37/61); 极值在c内部时
                    单元级数据不能定位极值发生时刻, 登记待判;
     leave_third_point  c内含末中枢的次级别三类买卖点(课37)——
-                   c内反向单元不与末中枢区间重叠(重叠则延伸
-                   覆盖或提前完成切分), 其前一单元端点必在
-                   区间外, 恰构成"离开结束于区间外+首次回试
-                   不重回"的三类结构(check_leave_third),
-                   触沿不发生。
+                   末枢形成后，离开段须与核心相交并沿趋势越沿，
+                   紧邻的首次反向回试全段须严格在同侧枢外。
+                   课61要求独立的离开和回试，不从任意反向单元推断。
 
 返回语义(四类, 每项保留方法、比较单元身份、趋势/中枢身份、
 证据身份与最晚确认时间):
@@ -99,7 +97,8 @@ from chan._intervals import _range3
 from chan._series import _finite_number
 from chan.bars import _bar_time
 from chan.completion import _visible_units, confirm_level_up
-from chan.first import check_leave_third, _new_extreme_state, _tail, _trend_waves
+from chan.first import _new_extreme_state, _tail, _trend_waves
+from chan.third import check_leave_third
 from chan.recurse import _level_up_traced
 from chan.second import _price, _time
 
@@ -235,7 +234,7 @@ def _evaluate_completed(trend, move, prefix, spans, force_fn):
                 conditions + [('new_extreme', None)],
                 reference, leave, (zd, zg), None, None, None)
     conditions.append(('new_extreme', True))
-    third = check_leave_third(leave, direction)
+    third = check_leave_third(leave, direction, (zd, zg))
     conditions.append(('leave_third_point', third))
     if not third:
         # 课37: c不含末中枢三类点则只是围绕B的震荡, 用盘整背驰。
@@ -287,7 +286,7 @@ def _evaluate_open_tail(move, spans, prefix):
     zd, zg = [_price(v) for v in move.centers[-1]]
     prior = prefix[move.seg_start:last_end+1]
     made, _ = _new_extreme_state(leave, direction, prior)
-    third = check_leave_third(leave, direction)
+    third = check_leave_third(leave, direction, (zd, zg))
     conditions = [('trend', None), ('separated_centers', True),
                   ('new_extreme', True if made else None),
                   ('leave_third_point', True if third else None)]

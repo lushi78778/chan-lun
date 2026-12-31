@@ -3070,6 +3070,19 @@ class TestM2SuffixConsumers(unittest.TestCase):
                     self.assertEqual(tuple(int(k.rsplit(':',1)[1]) for k in r.reference_ids),reference)
                     self.assertEqual(tuple(int(k.rsplit(':',1)[1]) for k in r.leave_ids),leave)
                     self.assertEqual(tuple(round(v*1000) for v in r.center_range),core)
+                    if size == 14:
+                        # 旧收据以 u13 反弹推断三卖。u12 全段在 ZG 上方，
+                        # 实为 u11 向上离开后的三买回试，不能再作向下离开。
+                        self.assertEqual((leave, core, third), ((12, 13), (1031, 1049), True))
+                        self.assertEqual(r.kind, 'buy1')
+                        center = chan.ConfirmedCenter('B', 'recursive-F1', 1.031, 1.049,
+                                                      given[7].confirmed_dt)
+                        ctx = chan.ThirdPointContext('M2', 'recursive-F1', 'XD', center)
+                        point, = chan.find_third_points(given[8:size], [ctx], now)
+                        self.assertEqual((point.kind, point.leave_move_id, point.pull_move_id),
+                                         ('buy3', given[11].move_id, given[12].move_id))
+                        self.assertGreater(given[12].low, center.zg)
+                        third = None
                     self.assertEqual(dict(r.conditions),dict(trend=None,separated_centers=True,new_extreme=extreme,leave_third_point=third))
                 first=chan.scan_first_points(given[:size],rows,now,'recursive-F1')
                 self.assertEqual((first.points,tuple(r for _,r in first.exclusions)),([],('no_directional_compare_legs',)*(int(size>=15)+int(size>=31))))

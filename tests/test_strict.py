@@ -220,6 +220,23 @@ class TestStrictCandidateLifecycle(unittest.TestCase):
         self.assertEqual(r.dt, units[14].end_dt)
         self.assertEqual(r.price, 65.0)
 
+        # 课61：首个全段在枢外的单元仍同向，不能跳过它借后来的反弹。
+        from chan import ConfirmedCenter, ThirdPointContext, find_third_points
+        for mirror in (False, True):
+            for tail, expected in [([67, 63, 65], None), ([71, 67, 69], True)]:
+                prices = PRICES[:13] + tail
+                units, now = sample([200-p for p in prices] if mirror else prices)
+                # 让独立入口在离开前已知末枢，隔离确认时差。
+                units[11] = units[11]._replace(confirmed_dt=units[11].end_dt)
+                r, = scan_strict_divergence(units, now, 'main').results
+                center = ConfirmedCenter('B', 'main', *r.center_range, units[11].confirmed_dt)
+                ctx = ThirdPointContext('ctx', 'main', 'base', center)
+                points = find_third_points(units[12:], [ctx], now)
+                self.assertEqual(r.status, STRICT_CANDIDATE)
+                self.assertIs(dict(r.conditions)['leave_third_point'], expected)
+                self.assertEqual([(p.leave_move_id, p.pull_move_id) for p in points],
+                                 [('u13', 'u14')] if expected else [])
+
     def test_leave_not_started_has_no_candidate(self):
         """末中枢回抽仍在延伸、离开段未开始时不登记候选。"""
         units, _ = sample()
