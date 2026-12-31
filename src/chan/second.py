@@ -197,8 +197,8 @@ def find_second_points(moves, contexts, as_of, centers=None, divergences=None):
         if (first.start_price != context.anchor_price or first.end_dt != pull.start_dt
                 or first.end_price != pull.start_price):
             raise ValueError("上下文及首段/回试端点须连续")
-        confirmed = max(known, _time(first.confirmed_dt, kind),
-                        _time(pull.confirmed_dt, kind))
+        # 课101按回试结束价分档。课53小转大的创新高低则看全段。
+        times = [context.confirmed_dt, first.confirmed_dt, pull.confirmed_dt]
         weak = (pull.end_price < context.anchor_price if context.side == "buy"
                 else pull.end_price > context.anchor_price)
         if context.source == "minor_turn":
@@ -212,8 +212,10 @@ def find_second_points(moves, contexts, as_of, centers=None, divergences=None):
                 first_evidence = min(matches, key=lambda e: _time(e.confirmed_dt, kind))
                 if _time(first_evidence.confirmed_dt, kind) < _time(pull.end_dt, kind):
                     raise ValueError("盘整背驰确认不能早于回试结束")
-                confirmed = max(confirmed, _time(first_evidence.confirmed_dt, kind))
-        if ended is not None and confirmed > ended:
+                times.append(first_evidence.confirmed_dt)
+        # 中阴截止和输出使用同一个实际可见时刻，保留原始时间表示。
+        confirmed = max(times, key=lambda t: _time(t, kind))
+        if ended is not None and _time(confirmed, kind) > ended:
             continue  # 课101: 本次中阴结束后不再生成二类点。
         also_third, center_id = False, None
         center = (centers or {}).get(context.context_id)
@@ -234,13 +236,8 @@ def find_second_points(moves, contexts, as_of, centers=None, divergences=None):
                                   and pull.high <= center.zd)
                     if also_third:
                         center_id = center.center_id
-        # 从原始时间取最晚可见值, 保持原表示与时区, 不用解析结果替换。
-        times = [context.confirmed_dt, first.confirmed_dt, pull.confirmed_dt]
-        if context.source == "minor_turn" and made_extreme:
-            times.append(first_evidence.confirmed_dt)
         out.append(SecondPoint(context.side+"2", context.context_id, context.level,
-                               pull.end_dt, pull.end_price,
-                               max(times, key=lambda t: _time(t, kind)),
+                               pull.end_dt, pull.end_price, confirmed,
                                "strong" if also_third else "weak" if weak else "normal",
                                context.source, first.move_id, pull.move_id,
                                also_third, center_id))

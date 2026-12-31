@@ -84,6 +84,19 @@ def _tail(units, span, direction):
     return None
 
 
+def _new_extreme_state(leave, kind, prior_high, prior_low):
+    """新极值条件(课37/61): c极值超越先验极值为made, c端点即
+    极值为at_endpoint; 端点非极值时单元级数据不能定位极值发生
+    时刻, 由调用方登记待判, 不把净端点叫背驰极值。
+    """
+    price = _price(leave[-1].end_price)
+    if kind == 'up':
+        extreme = max(_price(u.high) for u in leave)
+        return extreme > prior_high, price == extreme
+    extreme = min(_price(u.low) for u in leave)
+    return extreme < prior_low, price == extreme
+
+
 def _trend_waves(units, spans, direction):
     """课18、20、37：逐对核实整段趋势，末两枢的回试边界另供力度比较。
 
@@ -174,7 +187,7 @@ def scan_first_points(units, bars, as_of, level, zero_axis_ratio=0.005):
         prev_end, last_end, separated, (c_low, c_high) = waves
         reference = prefix[prev_end+1:last[0]]
         leave = prefix[last_end+1:move.seg_end+1]
-        if not reference or not leave or _net(reference[0]) != trend.kind or _net(leave[-1]) != trend.kind:
+        if not reference or not leave or _net(reference[0]) != trend.kind:
             excluded.append((trend.move_id, 'no_directional_compare_legs'))
             continue
         c = prefix[last[0]:last_end+1]
@@ -182,13 +195,17 @@ def scan_first_points(units, bars, as_of, level, zero_axis_ratio=0.005):
         if not separated:
             excluded.append((trend.move_id, 'center_waves_overlap'))
             continue
-        price = _price(leave[-1].end_price)
-        if not (price > c_high if up else price < c_low):
+        made, at_endpoint = _new_extreme_state(leave, trend.kind, c_high, c_low)
+        if not made:
             excluded.append((trend.move_id, 'no_new_extreme'))
             continue
-        if price != (max(u.high for u in leave) if up else min(u.low for u in leave)):
+        if not at_endpoint:
             excluded.append((trend.move_id, 'internal_extreme_time_unknown'))
             continue  # 内部极值不猜发生时刻, 不把净端点叫背驰极值。
+        if _net(leave[-1]) != trend.kind:
+            excluded.append((trend.move_id, 'no_directional_compare_legs'))
+            continue
+        price = _price(leave[-1].end_price)
         boundaries = [reference[0].start_dt, reference[-1].end_dt,
                       c[0].start_dt, c[-1].end_dt, leave[0].start_dt, leave[-1].end_dt]
         if any(_time(dt, time_kind) > _time(rows[-1]['dt'], time_kind) for dt in boundaries):

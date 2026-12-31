@@ -122,6 +122,14 @@ class TestSecondPoints(unittest.TestCase):
         point = points(moves, context, divergences=[evidence])[0]
         self.assertEqual((point.strength, point.confirmed_dt), ('weak', '2026-01-08'))
         self.assertEqual(points(moves, context, divergences=[evidence._replace(move_id='other')]), [])
+        # 途中到9后以11结束：小转大仍需背驰证据，但结束点高于锚点10。
+        moves[1] = moves[1]._replace(end_price=11)
+        self.assertEqual(points(moves, context), [])
+        point, = points(moves, context, divergences=[evidence])
+        self.assertEqual((point.price, point.strength, point.dt, point.confirmed_dt),
+                         (11, 'normal', '2026-01-05', '2026-01-08'))
+        ended = context._replace(ended_dt='2026-01-07')
+        self.assertEqual(points(moves, ended, divergences=[evidence]), [])
 
     def test_minor_sell_mirror(self):
         """小转大二卖创新高而盘整背驰的镜像分支。"""

@@ -22,8 +22,8 @@
 起点之前, c=末中枢最后回抽之后至走势终点; 中枢周围波动分离按
 课20逐对比较整段趋势内相邻中枢的波动极值。与first.py的两处差异: 先验极值
 窗口取本趋势c首单元之前的全部单元(课37"创新高"为整段新极值,
-first.py只比末中枢波动); 不设比较段方向排除, c末单元为回抽时
-由internal_extreme_time_unknown细分(first.py粗粒度排除)。
+first.py只比末中枢波动); 不设比较段方向排除。两者均先检查
+全段新极值, 不用段尾价格否定内部新极值。
 
 结构必要条件(违反即定语义; 条件码见conditions):
 
@@ -101,7 +101,7 @@ from chan._intervals import _range3
 from chan._series import _finite_number
 from chan.bars import _bar_time
 from chan.completion import _visible_units, confirm_level_up
-from chan.first import _net, _tail, _trend_waves
+from chan.first import _net, _new_extreme_state, _tail, _trend_waves
 from chan.recurse import _level_up_traced
 from chan.second import _price, _time
 
@@ -214,19 +214,6 @@ def check_leave_third(leave, kind):
         if _net(unit) == opposite:
             return True
     return False
-
-
-def _new_extreme_state(leave, kind, prior_high, prior_low):
-    """新极值条件(课37/61): c极值超越先验极值为made, c端点即
-    极值为at_endpoint; 端点非极值时单元级数据不能定位极值发生
-    时刻, 由调用方登记待判, 不把净端点叫背驰极值。
-    """
-    price = _price(leave[-1].end_price)
-    if kind == 'up':
-        extreme = max(_price(u.high) for u in leave)
-        return extreme > prior_high, price == extreme
-    extreme = min(_price(u.low) for u in leave)
-    return extreme < prior_low, price == extreme
 
 
 def _evaluate_completed(trend, move, prefix, spans, force_fn):
@@ -436,13 +423,13 @@ class StrictChainLevel(namedtuple('StrictChainLevelBase',
 
     status为该重结果码: bc(该重背驰段力度减弱, 课61)/
     no_new_extreme/force_not_declining(否决)/force_missing/
-    force_unavailable/no_sub_center/no_compare_legs/not_covered
+    force_unavailable/internal_extreme_time_unknown/no_sub_center/no_compare_legs/not_covered
     (证据不足)。reason为语义归类: bc为None, 否决与证据不足沿用
     四类语义常量, 供按语义过滤。reference_ids/leave_ids为该重
     对照段与背驰段单元身份; center_range为该重末次级中枢冻结
     (zd,zg); force_*为注入方法身份与力度值(未注入或未评估为
-    None)。dt/price为该重背驰段终点时刻与极值价格(单元级数据
-    不定位极值发生时刻); confirmed_dt为该重所需证据的最晚确认
+    None)。dt记录比较段结束时刻，price单独记录全段极值。只有bc
+    才将两者作为转折定位。confirmed_dt为该重及上游所需证据的最晚确认
     时刻, 不早于任何被消费证据。
     """
     __slots__ = ()
@@ -532,7 +519,7 @@ def _evaluate_chain_level(units, direction, force_fn):
     if code is not None:
         return code, STRICT_INSUFFICIENT, None, None, None, None, None
     prior = units[:len(units) - len(leave)]
-    made, _ = _new_extreme_state(
+    made, at_endpoint = _new_extreme_state(
         leave, direction,
         max(_price(u.high) for u in prior),
         min(_price(u.low) for u in prior))
@@ -550,6 +537,10 @@ def _evaluate_chain_level(units, direction, force_fn):
     if not leave_force < ref_force:
         return 'force_not_declining', STRICT_REJECTED, reference, leave, \
             center_range, ref_force, leave_force
+    if not at_endpoint:
+        # 课53：力度可比较，内部极值却不能挂在段尾时刻。
+        return ('internal_extreme_time_unknown', STRICT_INSUFFICIENT,
+                reference, leave, center_range, ref_force, leave_force)
     return 'bc', None, reference, leave, center_range, ref_force, leave_force
 
 
@@ -590,9 +581,9 @@ def strict_nested_chain(divergence, units, layers, as_of,
     no_new_extreme/force_not_declining(否决, 停止下探),
     force_missing/force_unavailable(力度证据缺失, 无否定证据
     继续下探)/no_sub_center/no_compare_legs/not_covered(窗口
-    不可建立, 停止)。complete为最内一重bc; turn取最内bc重背驰
-    段终点时刻与极值价格(单元级数据不定位极值发生时刻, 父级
-    极值在c端点时两者重合); 父级已否决时break_depth=0/
+    不可建立, 停止)。internal_extreme_time_unknown表示力度减弱但
+    极值在段内, 该重无法定位。complete为最内一重bc; turn取最内bc
+    重可定位的极值及端点时刻。父级已否决时break_depth=0/
     parent_rejected, 重内否决时break_depth为该重重数;
     confirmed_dt不早于任何被消费证据。输入修订须使用独立输入
     版本, 不混用身份; 本入口不证明子单元识别正确, 真实性由
@@ -617,6 +608,7 @@ def strict_nested_chain(divergence, units, layers, as_of,
     else:
         interval = (parent_leave[0].start_dt, parent_leave[-1].end_dt,
                     parent_leave[0].start_price, parent_leave[-1].end_price)
+        known = divergence.confirmed_dt
         for depth, (layer_level, layer_units) in enumerate(layers, 1):
             upper = divergence.level if depth == 1 else layers[depth - 2][0]
             visible = _visible_units(layer_units, as_of, upper)[0]
@@ -636,10 +628,12 @@ def strict_nested_chain(divergence, units, layers, as_of,
                     visible, direction, force_fn)
             dt = price = None
             if leave:
-                dt = leave[-1].end_dt
                 price = (min(_price(u.low) for u in leave)
                          if direction == 'down'
                          else max(_price(u.high) for u in leave))
+                dt = leave[-1].end_dt  # 既有历史字段，独立于段内极值发生时刻
+            if visible:
+                known = max(known, visible[-1].confirmed_dt)
             levels.append(StrictChainLevel(
                 depth, layer_level, status, reason,
                 tuple(u.move_id for u in reference) if reference else (),
@@ -647,7 +641,7 @@ def strict_nested_chain(divergence, units, layers, as_of,
                 center_range,
                 force_method if force_fn is not None else None,
                 ref_force, leave_force,
-                visible[-1].confirmed_dt if visible else None,
+                known if visible else None,
                 dt, price))
             if status in ('no_new_extreme', 'force_not_declining'):
                 break_depth, break_reason = depth, status

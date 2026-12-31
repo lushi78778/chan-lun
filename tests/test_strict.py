@@ -478,6 +478,17 @@ class TestStrictNestedChain(unittest.TestCase):
                          (sub[5].end_dt, 65.0))
         self.assertGreaterEqual(chain.confirmed_dt, sub[5].confirmed_dt)
         self.assertGreaterEqual(chain.confirmed_dt, r.confirmed_dt)
+        self.assertEqual(lv.confirmed_dt, max(r.confirmed_dt, sub[-1].confirmed_dt))
+        # 段内低至64，收在65。力度减弱仍不能把64定位到段尾。
+        sub[-1] = sub[-1]._replace(low=64)
+        pending = strict_nested_chain(r, units, [('sub', sub)], now,
+                                      lambda a, b: (10, 5), 'unit_travel')
+        self.assertEqual(pending.levels[0].status, 'internal_extreme_time_unknown')
+        self.assertEqual(pending.levels[0].dt, sub[-1].end_dt)
+        self.assertEqual(pending.levels[0].price, 64)
+        self.assertIsNone(pending.turn_price)
+        self.assertFalse(pending.complete)
+        self.assertIsNone(pending.turn_dt)
 
     def test_invalid_force_return_cannot_complete_or_reject_chain(self):
         """逐重下探采用相同力度校验, 非法值不转换成bc或否决分支。"""

@@ -29,8 +29,8 @@ chan.nest —— 多级区间套定位(动力学, 课 61/37)
   嵌套背驰段链: 调用方自大级别到小级别逐级给出"围绕同一中枢的
   对照段/候选段 + 该级别 K 线序列", 逐级判定背驰段是否成立。任何
   一级被证伪(力度不弱于对照段/未创新高新低/柱面积符号异常/相邻
-  级别区间不嵌套)则链在该级断裂; 全部成立则区间套定位成立, 转折点
-  = 最内一级候选段端点。
+  级别区间不嵌套)则链在该级断裂。课53: 全段极值不一定在段尾,
+  只有已知最内一级端点价等于相应极值时才记录对应时刻。
 
   力度默认口径: 课24同向 MACD 柱面积，保留方向符号
   (上涨段红柱为正、下跌段绿柱为负), 与 chan.bc.find_trend_bc 同源;
@@ -76,6 +76,7 @@ class BcNestInput(object):
         ref_move: 对照段(围绕中枢的进入段或前一同向段)。鸭子类型,
             需 .high/.low/.start_dt/.end_dt, 笔/线段/走势类型通吃。
         cand_move: 候选段(假设中的背驰段, 通常为未走完的离开段)。
+            可用 end_price 或 end_value 声明端点价, 缺失时不推测极值时间。
         bars: 该级别 K 线序列(list of dict), 默认力度口径(MACD 柱
             面积)用; 注入 strength_fn 时可不传(None)。
         center: 该级别中枢(可选, 有 .zd/.zg 属性即可), 仅落档供
@@ -134,8 +135,8 @@ class BcNestLevel(object):
 class NestBcState(object):
     """整条嵌套背驰段链的判定结果
 
-    complete=True 表示各重全部成立——区间套定位成立, 转折点被最内
-    一级候选段端点精确锁定(课 61: "可以在当下精确地定位走势的转折点")。
+    complete=True 表示各重比较均成立。turn_price 为最内重极值,
+    turn_dt 仅在已知端点价达到该极值时记录, 不代替实际确认时间。
     """
 
     def __init__(self, levels: List[BcNestLevel], complete: bool,
@@ -143,11 +144,11 @@ class NestBcState(object):
                  turn_dt: Optional[str] = None,
                  turn_price: Optional[float] = None) -> None:
         self.levels = levels         # 已判定各重(断裂前)
-        self.complete = complete     # 是否区间套定位成立
+        self.complete = complete     # 各重比较是否成立
         self.break_level = break_level   # 断裂在第几重(None=未断裂)
         self.break_reason = break_reason
         self.depth = len([x for x in levels if x.bc])  # 成立的重数
-        self.turn_dt = turn_dt       # complete 时 = 最内一级候选段终点
+        self.turn_dt = turn_dt       # 已证实极值在端点时才给出时间
         self.turn_price = turn_price  # complete 时 = 最内一级候选段极值
 
     def to_dict(self) -> Dict[str, Any]:
@@ -239,8 +240,8 @@ def nested_bc(inputs: List[BcNestInput],
         NestBcState:
           - 任一级证伪 -> complete=False, break_level/break_reason
             指出断裂位置(证伪级之后的更细级别无须再看);
-          - 全部成立 -> complete=True, turn_dt/turn_price = 最内
-            一级候选段终点/极值, 即区间套定位出的转折点。
+          - 全部成立 -> complete=True, turn_price 为最内一级候选段
+            极值。无法证明端点达到极值时 turn_dt=None。
 
     边界: inputs 为空 -> complete=False, break_reason=REASON_EMPTY。
     """
@@ -293,9 +294,12 @@ def nested_bc(inputs: List[BcNestInput],
     turn_dt = None
     turn_price = None
     if complete:
-        # 课 61: 转折点 = 最内一级背驰段的端点, 当下精确定位
-        last_inp = inputs[-1]
-        turn_dt = str(last_inp.cand_move.end_dt)
-        turn_price = _move_extreme(last_inp.cand_move, last_inp.direction)
+        move = inputs[-1].cand_move
+        turn_price = _move_extreme(move, inputs[-1].direction)
+        endpoint = getattr(move, "end_price", None)
+        if endpoint is None:
+            endpoint = getattr(move, "end_value", None)
+        if endpoint is not None and float(endpoint) == turn_price:
+            turn_dt = str(move.end_dt)
     return NestBcState(levels, complete, break_level, break_reason,
                        turn_dt, turn_price)

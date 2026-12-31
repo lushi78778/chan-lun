@@ -221,7 +221,7 @@ docstring 与模块测试。
 |---|---|---|
 | `scan_first_points` | `exclusions` 每项 `(move_id, 原因码)` | `not_trend` / `no_comparable_center_tail` / `no_directional_compare_legs` / `center_waves_overlap` / `no_new_extreme` / `internal_extreme_time_unknown` / `waiting_price_evidence` / `area_not_positive_and_weaker` / `no_zero_axis_pull` / `zero_width_center` |
 | `scan_strict_divergence` | `skipped` 每项 `(move_id, 原因码)`；`results[].reason` | skipped：`not_trend` / `no_matching_decomposition` / 完成项评估原因；result reason：`force_missing` / `force_unavailable`（证据不足）/ `force_not_declining`（否决）/ `force_decline`（成立）/ `trend_open`（开放尾部）/ `open_force_exceeded`（开放段力度超过对照）等 |
-| `strict_nested_chain` | `levels[].status` | `bc` / `no_new_extreme` / `force_not_declining` / `force_missing` / `force_unavailable` / `no_sub_center` / `no_compare_legs` / `not_covered` |
+| `strict_nested_chain` | `levels[].status` | `bc` / `internal_extreme_time_unknown` / `no_new_extreme` / `force_not_declining` / `force_missing` / `force_unavailable` / `no_sub_center` / `no_compare_legs` / `not_covered` |
 | `nested_bc` | `levels[].reason` | `REASON_*` 六常量 |
 | `ma_point_state`（1.1.0） | `reasons` 有序元组，序列化为列表 | `no_visible_bars` / `ma_unavailable` / `reference_missing` / `kiss_missing` 为缺证据；`kiss_not_continuation` / `kiss_count_below_two` / `area_closed` / `price_not_trending` / `average_not_weaker` / `stretch_not_shortening` 表示本组合相应条件不满足，不判精确理论点位不存在 |
 
@@ -313,6 +313,13 @@ docstring 与模块测试。
 仅触沿时保留单点候选。`track_center_lineage` 指定 `upper_level`
 时按首次满足条件的可见批次发出一次 `expanded_up`，来源快照取截至该批
 的最新版本，允许波动交集退化为一点。原形成事件保持不变。
+
+1.3.0 起，`strict_nested_chain` 的单层 `dt` 仍为比较段结束时间，
+`price` 仍为全段极值。力度减弱但末价未达到极值时，该层返回
+`internal_extreme_time_unknown`，不作为 `turn_dt/turn_price` 的来源。
+非空层的 `confirmed_dt` 包含父级及已消费上游层的确认时间。
+`nested_bc` 的 `complete` 表示比较通过，`turn_dt` 仅在最内层
+提供的 `end_price` 或 `end_value` 达到对应极值时有值。
 
 1.3.0 起，`FirstPoint.method` 可取 `macd_area` 或 `macd_lines`。
 两条路径都要求 B 双线回零。面积减弱优先，双线分支保留实测面积，

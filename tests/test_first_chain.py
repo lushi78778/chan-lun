@@ -125,6 +125,12 @@ class TestAutomaticFirstChain(unittest.TestCase):
         u,b,now=sample()
         self.assertEqual(find_first_points(u,b,u[14].confirmed_dt,'main'),[])
         self.assertEqual(len(find_first_points(u,b,u[15].confirmed_dt,'main')),1)
+        # 原中枢最低60，离开段内部59、结束65。已创新低，发生时刻未知。
+        u,b,now=sample(PRICES[:11]+[60]+PRICES[12:])
+        u[14]=u[14]._replace(low=59)
+        scan=scan_first_points(u,b,now,'main')
+        self.assertEqual(scan.points, [])
+        self.assertEqual(scan.exclusions[0][1], 'internal_extreme_time_unknown')
 
     def test_every_arrival_prefix_is_stable(self):
         """粗观察与逐到达等价; 辅助面积不吸收C之后未来价格。"""

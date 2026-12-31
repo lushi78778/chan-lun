@@ -434,7 +434,11 @@ assert point.confirmed_dt == "2026-01-06"  # 可用时间
 | `centers` | 可选 `context_id -> ConfirmedCenter`，须为反转前已形成的同级因果中枢；缺省不判最强合一 |
 | `ConfirmedDivergence` | 小转大回试创新极值分支所需的盘整背驰证据，按走势身份、级别、方向关联 |
 
-输出 `SecondPoint` 保留端点及最晚必要证据的确认时间。原中枢向上首次
+输出 `SecondPoint` 的 `dt/price` 是首次回试结束时刻及结束价，按结束价
+与锚点比较弱档。小转大是否创新极值及二三合一是否守沿均看整个回试区间。
+例如买侧锚点为 10，回试曾到 9，结束于 11。小转大需要盘整背驰证据，
+结束价仍高于锚点，不能以 9 报弱二买。中阴截止检查和 `confirmed_dt`
+均取上下文、两段走势及必要背驰证据中的最晚可见时刻。原中枢向上首次
 离开后回试全程低点不破 ZG 可标 `also_third=True`，卖点镜像；无额外
 力度比门槛。后续中阴结束不会删除此前成立的二类点，但结束后才确认
 的点被排除。小转大回试创新低/高时须有当时已确认的盘整背驰证据。
@@ -756,7 +760,9 @@ stale/no_data`；找不到相应运行段时也可能出现 `none`。
 任意多级 `nested_bc(inputs, strength_fn=None)` 从大级别到小级别接收
 候选段链。默认按该级方向取同向 MACD 柱面积，上涨为正、下跌为负。也可注入 `strength_fn(bars, move)`。
 区间不嵌套、未创新极值或力度未衰减等都会使链断开；结果 `complete`
-表示给定证据链成立。`BcNestInput.center` 仅用于记录，中枢因果关系和
+表示给定比较链成立。只有最内候选段的 `end_price` 或 `end_value`
+等于该方向极值时才记录 `turn_dt`。只有高低区间时仍有 `turn_price`，
+段尾时间见 `levels[-1].end_dt`。`BcNestInput.center` 仅用于记录，中枢因果关系和
 趋势前提需要调用方核对。
 
 ### 6.9 分型力度、均线突破与 MACD 防狼
@@ -1125,6 +1131,9 @@ force_method=None)`（课61区间套定位/课27定理）返回 `StrictChain`：
 `bc`/`no_new_extreme`/`force_not_declining`（否决即停止下探）、
 `force_missing`/`force_unavailable`（证据缺失继续下探）、
 `no_sub_center`/`no_compare_legs`/`not_covered`（窗口不可建立）。
+力度减弱但极值位于段内时为 `internal_extreme_time_unknown`，停止定位，
+不算力度否决。各层 `dt` 和 `price` 分别记录段尾时间及全段极值，
+二者不保证同时出现。非空层的确认时间同时受上游证据约束。
 `complete` 为最内一重 bc（区间套定位完成）；`break_depth=0` 表示
 父级已否决（`parent_rejected`）；第 k 重单元须与第 k-1 重背驰段
 区间时间首尾相等（否则 `not_covered`），端点价格须对齐（否则报

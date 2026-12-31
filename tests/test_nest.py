@@ -95,8 +95,8 @@ class TestLevel(unittest.TestCase):
         self.assertLess(lv.cand_strength, lv.ref_strength)
         self.assertIsNotNone(lv.ratio)
         self.assertLess(lv.ratio, 1.0)
-        # 转折点定位: 候选段终点/极值
-        self.assertEqual(st.turn_dt, str(cand.end_dt))
+        # 只提供范围和时间时，不能把极值挂在段尾。
+        self.assertIsNone(st.turn_dt)
         self.assertEqual(st.turn_price, cand.high)
 
     def test_up_stronger(self):
@@ -182,7 +182,8 @@ class TestChain(unittest.TestCase):
         cand1 = M(11.0, 12.5, "2026-03-25", "2026-04-05")
         # 第 2 重: cand1 内部的次级别两段
         ref2 = M(11.0, 12.2, "2026-03-25", "2026-03-30")
-        cand2 = M(12.0, 12.5, "2026-04-01", "2026-04-05")
+        Move = namedtuple("Move", M._fields + ("end_price",))
+        cand2 = Move(12.0, 12.5, "2026-04-01", "2026-04-05", 12.5)
         s1 = (3.0, 1.0)
         s2 = (3.0, 1.0) if second_bc else (1.0, 3.0)
 
@@ -283,7 +284,8 @@ class TestChain(unittest.TestCase):
         self.assertEqual(lv["reason"], REASON_BC)
         self.assertIn("ratio", lv)
         self.assertIn("new_extreme", lv)
-        self.assertEqual(d["turn_dt"], str(cand.end_dt))
+        self.assertIsNone(d["turn_dt"])
+        self.assertEqual(lv["end_dt"], str(cand.end_dt))
 
     def test_state_class_smoke(self):
         # NestBcState 直接构造 smoke(字段/默认值)
