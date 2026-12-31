@@ -7,8 +7,8 @@
 | 项目 | 约定 |
 |---|---|
 | 发行名 / 导入名 | `chan-lun-core` / `chan` |
-| 当前源码版本 | `1.3.0` |
-| 安装示例基线 | `1.3.0` · [PyPI](https://pypi.org/project/chan-lun-core/1.3.0/) · [GitHub Release](https://github.com/lushi78778/chan-lun/releases/tag/v1.3.0) |
+| 当前源码版本 | `1.3.1` |
+| 安装示例基线 | `1.3.1` · [PyPI](https://pypi.org/project/chan-lun-core/1.3.1/) · [GitHub Release](https://github.com/lushi78778/chan-lun/releases/tag/v1.3.1) |
 | 运行兼容目标 | Python 3.6、numpy 1.14、pandas 0.23 及以上；验证范围见下文 |
 | 开发与构建 | Python 3.10+，使用本仓库 `requirements-dev.txt` |
 | 仓库 / 许可证 | [lushi78778/chan-lun](https://github.com/lushi78778/chan-lun) / [MIT](https://github.com/lushi78778/chan-lun/blob/main/LICENSE) |
@@ -42,7 +42,7 @@
 Notebook 和离线 wheel 的用法见[安装指南](https://github.com/lushi78778/chan-lun/blob/main/docs/installation.md)。
 
 ```bash
-python -m pip install 'chan-lun-core==1.3.0'
+python -m pip install 'chan-lun-core==1.3.1'
 python -c "import chan; print(chan.__version__); print(chan.__file__)"
 ```
 
@@ -279,6 +279,8 @@ README 和使用指南的基础链、回放及独立辅助示例随契约测试�
 [AGENTS](https://github.com/lushi78778/chan-lun/blob/main/AGENTS.md) 与[工具索引](https://github.com/lushi78778/chan-lun/blob/main/tools/README.md)，README 不另维护开发规则或理论进度表。
 
 ## 版本与升级
+
+1.3.1 修正 PyPI 项目说明、安装命令和诊断示例。已使用 1.3.0 的项目无需调整调用，算法和运行依赖保持不变。
 
 从 1.2.8 升级到 1.3.0 时，原有调用方式仍可使用。同一份行情的线段分界、
 中枢归属和买卖点确认时间可能改变。默认背驰力度按方向累计 MACD 柱面积，
