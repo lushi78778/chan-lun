@@ -42,6 +42,15 @@ def check_tag(version, tag):
         raise ValueError("标签 {} 与包版本 {} 不一致".format(tag, version))
 
 
+def release_notes(root, version):
+    changelog = (Path(root) / "CHANGELOG.md").read_text(encoding="utf-8")
+    pattern = r"(?ms)^## " + re.escape(version) + r"(?:[（(][^\n]*|[ \t][^\n]*)?\n(.*?)(?=^## |\Z)"
+    match = re.search(pattern, changelog)
+    if not match or not match.group(1).strip():
+        raise ValueError("CHANGELOG lacks release notes for " + version)
+    return "# chan-lun-core " + version + "\n\n" + match.group(1).strip() + "\n"
+
+
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -173,12 +182,18 @@ def main(argv=None):
     parser.add_argument("--dist", default=str(ROOT / "dist"))
     parser.add_argument("--commit")
     parser.add_argument("--tag")
+    parser.add_argument("--notes", help="check-source 校验标签后写出发布说明")
     args = parser.parse_args(argv)
     args.tag = args.tag or None
     try:
         if args.command == "check-source":
             version = source_version(args.root)
             check_tag(version, args.tag)
+            if args.tag:
+                body = release_notes(args.root, version)
+                if args.notes:
+                    with open(args.notes, "x", encoding="utf-8") as stream:
+                        stream.write(body)
             print("source version OK:", version)
         elif args.command == "check-description":
             print("description OK:", check_descriptions(args.root, args.dist))

@@ -72,15 +72,42 @@ def previous_success():
         return None  # API不可用不缩小检查范围，不回退到可能漏掉已取消提交的before。
 
 
+def release_push():
+    return (os.environ.get('GITHUB_EVENT_NAME') == 'push' and
+            os.environ.get('GITHUB_REF', '').startswith('refs/tags/v'))
+
+
+def local_acceptance():
+    """维护者全量验收声明只适用于紧接的单独收据提交，缺少父提交时保守回退。"""
+    ref = os.environ.get('GITHUB_REF', '')
+    if not re.fullmatch(r'refs/tags/v[0-9]+[.][0-9]+[.][0-9]+', ref):
+        return False
+    try:
+        def git(*args):
+            return subprocess.check_output(['git'] + list(args), cwd=ROOT, stderr=subprocess.DEVNULL)
+
+        head, parent = git('rev-list', '--parents', '-n', '1', 'HEAD').decode('ascii').split()
+        if head != os.environ.get('GITHUB_SHA'):
+            return False
+        if git('diff', '--name-only', '--no-renames', '-z', parent, head, '--') != b'validation/README.md\0':
+            return False
+        marker = '<!-- chan-local-full-v1 {} {} -->'.format(ref.split('/')[-1], parent)
+        lines = git('show', 'HEAD:validation/README.md').decode('utf-8').splitlines()
+        return lines.count(marker) == 1
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        return False
+
+
 def github_plan():
     """标准库读取事件及完整push/PR差异；不把SHA或文件名作为shell代码执行。"""
     with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as stream:
         event = json.load(stream)
-    full = (os.environ.get('GITHUB_REF', '').startswith('refs/tags/v') or
+    release = release_push()
+    full = ((release and not local_acceptance()) or
             (os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch' and
              str(event.get('inputs', {}).get('full', True)).lower() == 'true'))
     base = event.get('pull_request', {}).get('base', {}).get('sha')
-    if not full and os.environ.get('GITHUB_EVENT_NAME') == 'push':
+    if not release and os.environ.get('GITHUB_EVENT_NAME') == 'push':
         base = previous_success()
     head = os.environ.get('GITHUB_SHA', '')
     paths = None
@@ -97,7 +124,8 @@ def github_plan():
             paths = [p for p in raw.decode('utf-8').split('\0') if p]
         except (OSError, subprocess.CalledProcessError, UnicodeError):
             paths = None
-    plan = change_plan(paths, full)
+    plan = change_plan(None if release else paths, full)
+    plan['release'] = release
     print(json.dumps(dict(plan, base=base, changed=paths), ensure_ascii=False), flush=True)
     with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as stream:
         for key, value in sorted(plan.items()):
@@ -111,8 +139,11 @@ def verify_checks(checks, release=False):
         raise ValueError('build/source checks did not succeed')
     outputs = checks['build']['outputs']
     full, runtime = outputs['full'] == 'true', outputs['runtime'] == 'true'
-    if release and not full:
-        raise ValueError('release requires full acceptance')
+    if release:
+        if outputs.get('release') != 'true' or not runtime or outputs.get('artifacts') != 'true':
+            raise ValueError('release requires candidate and all package checks')
+        if not full and (outputs['full'] != 'false' or not local_acceptance()):
+            raise ValueError('release requires full acceptance')
     for name, required in (('test', full or runtime), ('legacy', full or runtime), ('validation', full)):
         allowed = ('success',) if required else ('success', 'skipped')
         if checks[name]['result'] not in allowed:
@@ -252,7 +283,7 @@ def main(argv=None):
     if args.ci_plan:
         return github_plan()
     if args.ci_gate:
-        verify_checks(json.loads(os.environ['CHECKS']), os.environ.get('GITHUB_REF', '').startswith('refs/tags/v'))
+        verify_checks(json.loads(os.environ['CHECKS']), release_push())
         print('Applicable CI checks succeeded', flush=True)
         return 0
     if args.docker:

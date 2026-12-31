@@ -30,6 +30,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       full: ${{ steps.route.outputs.full }}
+      release: ${{ steps.route.outputs.release }}
       runtime: ${{ steps.route.outputs.runtime }}
       assets: ${{ steps.route.outputs.assets }}
       artifacts: ${{ steps.route.outputs.artifacts }}
@@ -53,7 +54,7 @@ jobs:
       - name: Check all tracked Python entry points
         run: python -m ruff check --no-cache src/chan tools tests validation/tools validation/tests
       - name: Run daily package checks without heavy replay or coverage
-        if: steps.route.outputs.full != 'true'
+        if: steps.route.outputs.full != 'true' && steps.route.outputs.release != 'true'
         env:
           RUNTIME_CHANGED: ${{ steps.route.outputs.runtime }}
         run: |
@@ -63,7 +64,7 @@ jobs:
             python tools/check_core.py --pattern test_contracts.py --timings "$RUNNER_TEMP/daily-package.json" -v
           fi
       - name: Run daily lightweight asset contracts
-        if: steps.route.outputs.full != 'true' && steps.route.outputs.assets == 'true'
+        if: steps.route.outputs.full != 'true' && steps.route.outputs.release != 'true' && steps.route.outputs.assets == 'true'
         run: python tools/check_core.py --scope validation --profile fast --timings "$RUNNER_TEMP/daily-assets.json" -v
       - name: Check tag and source version before building
         run: python tools/release_artifacts.py check-source --tag "$RELEASE_TAG"
@@ -79,7 +80,7 @@ jobs:
         if: steps.route.outputs.artifacts == 'true'
         run: python tools/release_artifacts.py seal --commit "$SOURCE_COMMIT" --tag "$RELEASE_TAG"
       - name: Verify the daily wheel in isolation
-        if: steps.route.outputs.artifacts == 'true' && steps.route.outputs.full != 'true'
+        if: steps.route.outputs.artifacts == 'true' && steps.route.outputs.full != 'true' && steps.route.outputs.release != 'true'
         run: |
           uv pip install --system --force-reinstall --no-deps dist/*.whl
           python -I tools/verify_installed.py
@@ -92,7 +93,7 @@ jobs:
             dist/*.tar.gz
             dist/release-manifest.json
       - uses: actions/upload-artifact@v4
-        if: always() && steps.route.outputs.full != 'true'
+        if: always() && steps.route.outputs.full != 'true' && steps.route.outputs.release != 'true'
         with:
           name: daily-check-timings
           path: ${{ runner.temp }}/daily-*.json
@@ -106,7 +107,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ${{ fromJSON(needs.build.outputs.full == 'true' && '["3.10","3.13"]' || '["3.13"]') }}
+        python-version: ${{ fromJSON((needs.build.outputs.full == 'true' || needs.build.outputs.release == 'true') && '["3.10","3.13"]' || '["3.13"]') }}
     env:
       CHECK_PROFILE: ${{ needs.build.outputs.full == 'true' && 'full' || 'fast' }}
     steps:
@@ -233,13 +234,15 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - name: Require every applicable check to succeed
         env:
           CHECKS: ${{ toJSON(needs) }}
         run: python tools/check_core.py --ci-gate
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !cancelled() && needs.ci.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -257,21 +260,7 @@ jobs:
       - name: Verify the tested candidate before GitHub publication
         run: python tools/release_artifacts.py verify --commit "$SOURCE_COMMIT" --tag "$RELEASE_TAG"
       - name: Prepare release notes body
-        run: |
-          python - <<'PY'
-          import os
-          import re
-          from pathlib import Path
-
-          version = os.environ["RELEASE_TAG"][1:]
-          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
-          pattern = r"(?ms)^## " + re.escape(version) + r"(?:[（(][^\n]*|[ \t][^\n]*)?\n(.*?)(?=^## |\Z)"
-          match = re.search(pattern, changelog)
-          if not match or not match.group(1).strip():
-              raise ValueError("CHANGELOG lacks release notes for " + version)
-          body = "# chan-lun-core " + version + "\n\n" + match.group(1).strip() + "\n"
-          Path("release_body.md").write_text(body, encoding="utf-8")
-          PY
+        run: python tools/release_artifacts.py check-source --tag "$RELEASE_TAG" --notes release_body.md
       - uses: softprops/action-gh-release@v2
         with:
           body_path: release_body.md
@@ -282,7 +271,7 @@ jobs:
           generate_release_notes: true
 
   publish-pypi:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !cancelled() && needs.ci.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 15

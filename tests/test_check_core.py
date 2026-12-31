@@ -66,10 +66,28 @@ class TestCoreEntry(unittest.TestCase):
             for update, expected in (({'GITHUB_REF': 'refs/tags/v1.2.0'}, True),
                                      ({'GITHUB_EVENT_NAME': 'workflow_dispatch'}, True)):
                 output.write_text('')
-                with mock.patch.dict(os.environ, dict(env, **update)), mock.patch.object(tool.subprocess, 'check_output') as command:
+                with mock.patch.dict(os.environ, dict(env, **update)), mock.patch.object(tool, 'local_acceptance', return_value=False), mock.patch.object(tool.subprocess, 'check_output') as command:
                     tool.github_plan()
                     command.assert_not_called()
                 self.assertEqual('full=true' in output.read_text(), expected)
+            output.write_text('')
+            tag = dict(env, GITHUB_REF='refs/tags/v1.3.0')
+            marker = ('<!-- chan-local-full-v1 v1.3.0 ' + 'a'*40 + ' -->').encode()
+            parents = ('b'*40+' '+'a'*40).encode()
+            receipt = b'validation/README.md\0'
+            with mock.patch.dict(os.environ, tag), mock.patch.object(tool, 'previous_success') as previous:
+                with mock.patch.object(tool.subprocess, 'check_output', side_effect=[parents, receipt, marker]):
+                    tool.github_plan()
+                previous.assert_not_called()
+                self.assertEqual(set(output.read_text().splitlines()),
+                                 {'release=true', 'full=false', 'artifacts=true', 'runtime=true', 'assets=true'})
+                for replies in ([b'b'*40], [parents, receipt+b'src/chan/bi.py\0'],
+                                [parents, receipt, marker.replace(b'1.3.0', b'1.2.8')],
+                                [parents, receipt, marker.replace(b'a'*40, b'c'*40)]):
+                    with mock.patch.object(tool.subprocess, 'check_output', side_effect=replies):
+                        self.assertFalse(tool.local_acceptance())
+            with mock.patch.dict(os.environ, dict(tag, GITHUB_EVENT_NAME='workflow_dispatch')):
+                self.assertFalse(tool.release_push())
             # 本次push即使只改文档，也必须从更早的成功基准覆盖被取消的代码提交。
             with mock.patch.dict(os.environ, env), mock.patch.object(tool, 'previous_success', return_value='c'*40), mock.patch.object(tool.subprocess, 'check_output', return_value=b'src/chan/xd.py\0') as command:
                 tool.github_plan()
@@ -97,7 +115,7 @@ class TestCoreEntry(unittest.TestCase):
 
     def test_ci_gate_rejects_failed_cancelled_or_skipped_required_checks(self):
         tool = entry()
-        needs = dict(build=dict(result='success', outputs=dict(full='true', runtime='true')),
+        needs = dict(build=dict(result='success', outputs=dict(full='true', runtime='true', release='true', artifacts='true')),
                      test=dict(result='success'), validation=dict(result='success'), legacy=dict(result='success'))
         tool.verify_checks(needs, release=True)
         for name in needs:
@@ -106,11 +124,23 @@ class TestCoreEntry(unittest.TestCase):
                 changed[name]['result'] = state
                 with self.assertRaises(ValueError):
                     tool.verify_checks(changed, release=True)
+        needs['build']['outputs']['full'] = 'false'
+        needs['validation']['result'] = 'skipped'
+        with mock.patch.object(tool, 'local_acceptance', return_value=False):
+            with self.assertRaisesRegex(ValueError, 'full acceptance'):
+                tool.verify_checks(needs, release=True)
+        with mock.patch.object(tool, 'local_acceptance', return_value=True):
+            tool.verify_checks(needs, release=True)
+            for name in ('test', 'legacy'):
+                changed = copy.deepcopy(needs)
+                changed[name]['result'] = 'skipped'
+                with self.assertRaises(ValueError):
+                    tool.verify_checks(changed, release=True)
         needs['build']['outputs'] = dict(full='false', runtime='false')
         for name in ('test', 'validation', 'legacy'):
             needs[name]['result'] = 'skipped'
         tool.verify_checks(needs)
-        with self.assertRaisesRegex(ValueError, 'full acceptance'):
+        with self.assertRaisesRegex(ValueError, 'candidate'):
             tool.verify_checks(needs, release=True)
         needs['build']['outputs']['runtime'] = 'true'
         with self.assertRaises(ValueError):

@@ -82,6 +82,12 @@ class TestReleaseArtifacts(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "标签"):
                 TOOL.seal(root, dist, "commit", "v1.0.1")
             self.assertFalse((dist / TOOL.MANIFEST).exists())
+            log = root / "CHANGELOG.md"
+            log.write_text("## 1.0.0\n\n## 0.9.0\nold\n")
+            with self.assertRaisesRegex(ValueError, "CHANGELOG"):
+                TOOL.release_notes(root, "1.0.0")
+            log.write_text("## 1.0.0 (candidate)\nnew\n## 0.9.0\nold\n")
+            self.assertEqual(TOOL.release_notes(root, "1.0.0"), "# chan-lun-core 1.0.0\n\nnew\n")
 
     def test_artifact_version_mismatch_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
