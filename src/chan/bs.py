@@ -21,7 +21,7 @@ chan.bs —— 兼容的笔级三类买卖候选(基于笔级中枢)
     - 一买/一卖事件由 bc.find_trend_bc 的候选列表注入(trend_bc 参数);
       即便上层策略禁用一买开仓, 也应传入 trend_bc——二买/二卖由
       一买/一卖派生, "禁用一买"不等于"不计算一买";
-    - 三买/三卖事件自带力度过滤与中枢边界字段(zs_zd/zs_zg 等),
+    - 三买/三卖事件携带力度比与中枢边界字段(zs_zd/zs_zg 等),
       供 chan.cross30 做 30 分钟跨级别确认。
 
 兼容: Python 3.6。
@@ -29,7 +29,7 @@ chan.bs —— 兼容的笔级三类买卖候选(基于笔级中枢)
 
 from __future__ import print_function
 
-from itertools import islice
+from fractions import Fraction
 from typing import Any, Dict, List, Optional
 
 
@@ -40,11 +40,19 @@ def _after_formation(bis, zs):
     窗口缺失起笔时无法确认首次离开和回试，不补猜三类点。
     """
     start = str(zs.start_dt)
-    remaining = iter(bis)
-    for bi in remaining:
-        if str(bi.start_dt) == start:
-            return islice(remaining, 2, None)  # 起笔已消费，跳过第二、第三笔
-    return iter(())
+    previous = None
+    count = 0
+    for bi in bis:
+        if previous is None:
+            if str(bi.start_dt) != start:
+                continue
+        elif (previous.end_dt != bi.start_dt or previous.end_value != bi.start_value
+              or previous.direction == bi.direction):
+            return  # 缺失中间笔就不能推断首次回试
+        count += 1
+        if count > 3:
+            yield bi
+        previous = bi
 
 
 def _anchored_points(bis, anchor, index):
@@ -86,6 +94,43 @@ def _first_anchor_points(bis, trend_bc, direction):
     return []
 
 
+def _third_points(bis, zss, min_power_ratio=0):
+    """课20、61：同一中枢双向共用首次成立的离开与回试，之后才筛力度。"""
+    for zi, zs in enumerate(zss):
+        tail = _after_formation(bis, zs)
+        leave = next(tail, None)
+        for pull in tail:
+            # 课18定理三：已完全脱离核心的笔不能再从旧枢发起离开。
+            if leave.low > zs.zg or leave.high < zs.zd:
+                break
+            up = leave.direction == "up"
+            if up:
+                holds = leave.end_value > zs.zg and pull.low >= zs.zg
+            else:
+                holds = leave.end_value < zs.zd and pull.high <= zs.zd
+            if holds:
+                # 比较涨跌幅的比值，按输入十进制价比较，显示舍入不参与判定。
+                a, b, c = (Fraction(str(v)) for v in
+                           (leave.start_value, leave.end_value, pull.end_value))
+                ratio = abs((b - a) * b / ((c - b) * a)) if a and b and c != b else None
+                if min_power_ratio is None:
+                    if ratio is None or ratio <= 1:
+                        break
+                elif min_power_ratio and (ratio is None or ratio < Fraction(str(min_power_ratio))):
+                    break
+                yield up, {"type": 3, "dt": str(pull.end_dt), "price": pull.end_value,
+                           "basis": "中枢[{0:.2f},{1:.2f}]{2}".format(
+                               zs.zd, zs.zg, "向上离开后回抽不破ZG" if up
+                               else "向下离开后回抽不升破ZD"),
+                           "zs_idx": zi,
+                           "power_ratio": round(float(ratio), 2) if ratio is not None else None,
+                           "zs_zd": round(zs.zd, 4), "zs_zg": round(zs.zg, 4),
+                           "pull_start_dt": str(pull.start_dt), "pull_end_dt": str(pull.end_dt),
+                           "pull_start": round(pull.start_value, 4), "pull_end": round(pull.end_value, 4)}
+                break
+            leave = pull
+
+
 def find_buy_points(bis: List[Any], zss: List[Any],
                     trend_bc: Optional[List[Dict[str, Any]]] = None,
                     min_power_ratio: Optional[float] = None) -> List[Dict[str, Any]]:
@@ -98,7 +143,7 @@ def find_buy_points(bis: List[Any], zss: List[Any],
             不传则只产生第三类买点(一买/二买需要背驰候选作为锚)。
         min_power_ratio: 三买力度过滤下限(离开笔涨幅 / 回抽笔跌幅)。
             None = 保持默认行为(比值必须 > 1.0, 即回拉力度小于离开力度);
-            传入数值 n = 比值必须 >= n(回测敏感性测试用, 如 1.5/2.0)。
+            0 只按结构判定。其他数值 n 要求未舍入比值 >= n。
 
     返回:
         list of dict, 按判定顺序, 每项:
@@ -119,40 +164,7 @@ def find_buy_points(bis: List[Any], zss: List[Any],
         - 二买: 一买事件之后, 第一根向上笔之后的回抽笔, 低点不破
           一买低点(b1_price)。
     """
-    out = []
-
-    # ---- 第三类买点: 向上离开中枢, 回抽笔不破 ZG(力度过滤 + 只取第一次) ----
-    for zi, zs in enumerate(zss):
-        zg = zs.zg
-        state = None   # 'left' 已离开
-        leave_bi = None
-        for bi in _after_formation(bis, zs):
-            if bi.direction == "up" and bi.end_value > zg and state != "left":
-                state = "left"
-                leave_bi = bi
-                continue
-            if state == "left" and bi.direction == "down":
-                if bi.end_value >= zg and leave_bi is not None:
-                    # 力度比较: 离开笔涨幅 vs 回抽笔跌幅
-                    leave_power = leave_bi.end_value / leave_bi.start_value - 1.0
-                    pull_power = abs(bi.end_value / bi.start_value - 1.0)
-                    ratio = round(leave_power / pull_power, 2) if pull_power > 0 else None
-                    ok_power = (ratio > 1.0) if min_power_ratio is None \
-                        else (ratio is not None and ratio >= min_power_ratio)
-                    if ok_power:
-                        # 附带中枢上下沿与回抽笔端点, 供跨级别(30m)确认
-                        out.append({"type": 3, "dt": str(bi.end_dt),
-                                    "price": bi.end_value,
-                                    "basis": "中枢[{0:.2f},{1:.2f}]向上离开后回抽不破ZG".format(zs.zd, zg),
-                                    "zs_idx": zi, "power_ratio": ratio,
-                                    "zs_zd": round(zs.zd, 4), "zs_zg": round(zg, 4),
-                                    "pull_start_dt": str(bi.start_dt),
-                                    "pull_end_dt": str(bi.end_dt),
-                                    "pull_start": round(bi.start_value, 4),
-                                    "pull_end": round(bi.end_value, 4)})
-                    break   # 每个中枢只判定第一次回抽
-                state = None
-
+    out = [point for up, point in _third_points(bis, zss, min_power_ratio) if up]
     out.extend(_first_anchor_points(bis, trend_bc, "down"))
     return out
 
@@ -169,39 +181,6 @@ def find_sell_points(bis: List[Any], zss: List[Any],
         - 二卖: 一卖事件之后, 第一根向下笔之后的回抽笔, 高点不升破
           一卖高点; 事件额外携带 anchor_dt(一卖端点)与 s1_price(一卖高点)。
     """
-    out = []
-
-    # 第三类卖点: 向下离开中枢, 回抽笔高点不升破 ZD(力度过滤 + 只取第一次)
-    for zi, zs in enumerate(zss):
-        zd = zs.zd
-        state = None
-        leave_bi = None
-        for bi in _after_formation(bis, zs):
-            if bi.direction == "down" and bi.end_value < zd and state != "left":
-                state = "left"
-                leave_bi = bi
-                continue
-            if state == "left" and bi.direction == "up":
-                if bi.end_value <= zd and leave_bi is not None:
-                    # 力度比较: 离开笔跌幅 vs 回抽笔涨幅
-                    leave_power = abs(leave_bi.end_value / leave_bi.start_value - 1.0)
-                    pull_power = bi.end_value / bi.start_value - 1.0
-                    ratio = round(leave_power / pull_power, 2) if pull_power > 0 else None
-                    ok_power = (ratio > 1.0) if min_power_ratio is None \
-                        else (ratio is not None and ratio >= min_power_ratio)
-                    if ok_power:
-                        # 附带中枢上下沿与回抽笔端点, 供跨级别(30m)确认
-                        out.append({"type": 3, "dt": str(bi.end_dt),
-                                    "price": bi.end_value,
-                                    "basis": "中枢[{0:.2f},{1:.2f}]向下离开后回抽不升破ZD".format(zd, zs.zg),
-                                    "zs_idx": zi, "power_ratio": ratio,
-                                    "zs_zd": round(zs.zd, 4), "zs_zg": round(zs.zg, 4),
-                                    "pull_start_dt": str(bi.start_dt),
-                                    "pull_end_dt": str(bi.end_dt),
-                                    "pull_start": round(bi.start_value, 4),
-                                    "pull_end": round(bi.end_value, 4)})
-                    break   # 每个中枢只判定第一次回抽
-                state = None
-
+    out = [point for up, point in _third_points(bis, zss, min_power_ratio) if not up]
     out.extend(_first_anchor_points(bis, trend_bc, "up"))
     return out

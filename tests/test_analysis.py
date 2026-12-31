@@ -151,8 +151,8 @@ class TestBatchAnalysis(unittest.TestCase):
         self.assertEqual(result.trend_bc, trend_bc)
         self.assertEqual(result.pan_bc, find_pan_bc(bis, bi_zss, bars))
         self.assertEqual(result.bi_trends, classify_trend(bi_zss))
-        self.assertEqual(result.buy_points, find_buy_points(bis, bi_zss, trend_bc))
-        self.assertEqual(result.sell_points, find_sell_points(bis, bi_zss, trend_bc))
+        self.assertEqual(result.buy_points, find_buy_points(bis, bi_zss, trend_bc, min_power_ratio=0))
+        self.assertEqual(result.sell_points, find_sell_points(bis, bi_zss, trend_bc, min_power_ratio=0))
 
     def test_empty_and_short_history(self):
         result = analyze_bars([])

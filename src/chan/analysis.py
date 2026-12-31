@@ -14,7 +14,7 @@ from chan.bi import chan_fx_bi
 from chan.xd import find_xds
 from chan.zs import classify_trend, find_zs, track_zs
 from chan.bc import _trend_history, find_pan_bc, macd_series
-from chan.bs import _anchored_points, find_buy_points, find_sell_points
+from chan.bs import _anchored_points, _third_points
 
 
 _Result = namedtuple("AnalysisResult", [
@@ -71,6 +71,7 @@ def analyze_bars(bars: List[Dict[str, Any]],
 
     笔级中枢只与笔级背驰、买卖点相连; 线段级中枢另行返回。
     MACD 只计算一次并传给两类背驰函数。无数据时返回各字段为空的结果。
+    课20：三类候选按首次守沿的结构判定，力度比只作记录。
     课17、101：逐笔还原当时的中枢和一类候选，只取紧接的反向笔及回试笔。
     笔级近似不确认次级走势或中阴结束。可修订尾部随输入前缀重新计算，
     回放时使用 replay_bars 或 replay_available 查首次可见、修订和撤销。
@@ -86,8 +87,9 @@ def analyze_bars(bars: List[Dict[str, Any]],
     bi_zss, events = track_zs(bis)
     xd_zss = find_zs(xds)
     dif, dea, hist = macd_series(raw)
-    buys = find_buy_points(bis, bi_zss)
-    sells = find_sell_points(bis, bi_zss)
+    buys, sells = [], []
+    for up, point in _third_points(bis, bi_zss):
+        (buys if up else sells).append(point)
     trend_bc = []
     for index, anchor in _trend_history(bis, events, raw, hist):
         if index == len(bis) - 1:

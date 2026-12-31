@@ -590,6 +590,12 @@ class TestBuySellPoints(unittest.TestCase):
         self.assertIn(3, types)
         r3 = [r for r in res if r["type"] == 3][0]
         self.assertAlmostEqual(r3["price"], 12.2)
+        # 课20：同一中枢已有三买，后续反向离开不能再补三卖。
+        from chan.bs import find_sell_points
+        mk_bi("up", 12.2, 13, 16, 20)
+        mk_bi("down", 13, 9, 20, 24)
+        mk_bi("up", 9, 9.5, 24, 28)
+        self.assertEqual(find_sell_points(bis, [zs]), [])
 
     def test_sell3(self):
         from chan.bs import find_sell_points
@@ -610,6 +616,14 @@ class TestBuySellPoints(unittest.TestCase):
         res = find_sell_points(bis, [zs])
         types = [r["type"] for r in res]
         self.assertIn(3, types)
+        # 第五笔触及 ZD，力度比约 0.83。结构成立，旧入口默认筛选不通过。
+        bis.clear()
+        for i, (s, e) in enumerate(zip([9.5, 12, 10, 10.1, 8], [12, 10, 10.1, 8, 10])):
+            mk_bi("up" if e > s else "down", s, e, i, i + 1)
+        zs, = find_zs(bis)
+        self.assertEqual(find_sell_points(bis, [zs]), [])
+        point, = find_sell_points(bis, [zs], min_power_ratio=0)
+        self.assertEqual(point["power_ratio"], 0.83)
 
     def test_buy2_carries_b1_price(self):
         """二买事件携带一买低点 b1_price(供 30m 轻量确认)"""
@@ -679,6 +693,8 @@ class TestBuySellPoints(unittest.TestCase):
         # 门槛 4.0: 3.87 < 4.0 -> 过滤
         res = find_buy_points(bis, [zs], min_power_ratio=4.0)
         self.assertEqual(len([r for r in res if r["type"] == 3]), 0)
+        # 实测 3.869...，展示为 3.87 也不能通过 3.87 的筛选。
+        self.assertEqual(find_buy_points(bis, [zs], min_power_ratio=3.87), [])
         # 门槛 3.5: 3.87 >= 3.5 -> 出信号
         res = find_buy_points(bis, [zs], min_power_ratio=3.5)
         self.assertEqual(len([r for r in res if r["type"] == 3]), 1)
