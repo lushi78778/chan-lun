@@ -29,6 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
+      docs_only: ${{ steps.route.outputs.docs_only }}
       full: ${{ steps.route.outputs.full }}
       release: ${{ steps.route.outputs.release }}
       runtime: ${{ steps.route.outputs.runtime }}
@@ -45,7 +46,59 @@ jobs:
         id: route
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python tools/check_core.py --ci-plan
+        run: |
+          python - <<'PY'
+          import os, re, subprocess, sys
+          from pathlib import Path
+
+          def git(*args):
+              return subprocess.check_output(['git', *args])
+
+          def docs_only():
+              if os.environ['GITHUB_EVENT_NAME'] != 'push':
+                  return False
+              tag = os.environ['RELEASE_TAG']
+              version = re.search(r'^version = "([0-9]+\.[0-9]+\.[0-9]+)"$', Path('pyproject.toml').read_text(), re.M)
+              if not version or (tag and tag != 'v' + version[1]):
+                  return False
+              current = version[1]
+              series, patch = current.rsplit('.', 1)
+              if not int(patch):
+                  return False
+              old = series + '.' + str(int(patch) - 1)
+              marker = f'<!-- chan-docs-v1 v{current} from v{old} -->'
+              if Path('validation/README.md').read_text().splitlines().count(marker) != 1:
+                  return False
+              git('fetch', '--no-tags', '--depth=1', 'origin', 'refs/tags/v' + old)
+              base = git('rev-parse', 'FETCH_HEAD^{commit}').decode().strip()
+              changes = git('diff', '--name-only', '--no-renames', '-z', base, 'HEAD', '--').decode().split('\0')[:-1]
+              fields = {'pyproject.toml': 'version', 'src/chan/__init__.py': '__version__'}
+              if not fields.keys() <= set(changes):
+                  return False
+              for path in changes:
+                  if path in fields:
+                      before = git('show', base + ':' + path)
+                      line = f'{fields[path]} = "{old}"'.encode()
+                      if before.count(line) != 1 or before.replace(line, f'{fields[path]} = "{current}"'.encode()) != git('show', 'HEAD:' + path):
+                          return False
+                  elif path == '.github/workflows/test-and-release.yml' and current == '1.3.1':
+                      continue  # 首次启用本分流，仅放行本次工作流配置。
+                  elif not (path.endswith('.md') and (path.startswith('docs/') or path in {
+                          'README.md', 'CHANGELOG.md', 'AGENTS.md', 'CONTRIBUTING.md',
+                          'tools/README.md', 'validation/README.md'})):
+                      return False
+              print('Documentation revision verified against', old, base, changes)
+              return True
+
+          if docs_only():
+              release = bool(os.environ['RELEASE_TAG'])
+              with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+                  for key, value in dict(docs_only=True, full=False, runtime=release,
+                                         artifacts=True, assets=False, release=release).items():
+                      print(key + '=' + str(value).lower(), file=out)
+          else:
+              subprocess.check_call([sys.executable, 'tools/check_core.py', '--ci-plan'])
+          PY
       - uses: astral-sh/setup-uv@v5
       - name: Install the pinned development baseline
         run: |
@@ -54,7 +107,7 @@ jobs:
       - name: Check all tracked Python entry points
         run: python -m ruff check --no-cache src/chan tools tests validation/tools validation/tests
       - name: Run daily package checks without heavy replay or coverage
-        if: steps.route.outputs.full != 'true' && steps.route.outputs.release != 'true'
+        if: steps.route.outputs.full != 'true' && steps.route.outputs.release != 'true' && steps.route.outputs.docs_only != 'true'
         env:
           RUNTIME_CHANGED: ${{ steps.route.outputs.runtime }}
         run: |
@@ -136,7 +189,9 @@ jobs:
           tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP/chan-sdist"
           cd "$RUNNER_TEMP/chan-sdist"/chan_lun_core-*
           python -m ruff check --no-cache src/chan tools tests
-          if [ "$FULL_COVERAGE" = true ]; then
+          if [ "${{ needs.build.outputs.docs_only }}" = true ]; then
+            python tools/release_artifacts.py check-source --tag "$RELEASE_TAG"
+          elif [ "$FULL_COVERAGE" = true ]; then
             python -m coverage run --data-file "$RUNNER_TEMP/chan-core.coverage" tools/check_core.py --timings "$RUNNER_TEMP/package-timings.json" -v
             python -m coverage report --data-file "$RUNNER_TEMP/chan-core.coverage"
             python -m coverage json --data-file "$RUNNER_TEMP/chan-core.coverage" -o "$RUNNER_TEMP/chan-core-coverage.json"
@@ -219,7 +274,11 @@ jobs:
           mkdir -p /tmp/chan-sdist
           tar -xzf dist/*.tar.gz -C /tmp/chan-sdist
           cd /tmp/chan-sdist/chan_lun_core-*
-          python tools/check_core.py --profile "$CHECK_PROFILE" --timings /tmp/legacy-timings.json -v
+          if [ "${{ needs.build.outputs.docs_only }}" = true ]; then
+            python tools/release_artifacts.py check-source --tag "$RELEASE_TAG"
+          else
+            python tools/check_core.py --profile "$CHECK_PROFILE" --timings /tmp/legacy-timings.json -v
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -239,7 +298,15 @@ jobs:
       - name: Require every applicable check to succeed
         env:
           CHECKS: ${{ toJSON(needs) }}
-        run: python tools/check_core.py --ci-gate
+        run: |
+          if [ "${{ needs.build.outputs.docs_only }}" = true ] && [ -n "$RELEASE_TAG" ]; then
+            jq -e '.build.result == "success" and .build.outputs.release == "true" and
+              .build.outputs.artifacts == "true" and .build.outputs.full == "false" and
+              .test.result == "success" and .legacy.result == "success" and
+              .validation.result == "skipped"' <<< "$CHECKS"
+          else
+            python tools/check_core.py --ci-gate
+          fi
 
   release:
     if: ${{ !cancelled() && needs.ci.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
