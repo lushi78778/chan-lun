@@ -349,6 +349,9 @@ docstring 与模块测试。
 `price` 仍为全段极值。力度减弱但末价未达到极值时，该层返回
 `internal_extreme_time_unknown`，不作为 `turn_dt/turn_price` 的来源。
 非空层的 `confirmed_dt` 包含父级及已消费上游层的确认时间。
+细级沿用递归分解。已有中枢但当前尾项没有中枢时，返回
+`no_compare_legs`，该层两组单元身份均为空，不调用力度函数，
+不记否决。全窗都没有中枢时仍返回 `no_sub_center`。
 整链 `complete=True` 需父级 `confirmed` 且声明至少一层细级、逐层均为
 `bc`。当下定位单独判断。父级已创新极值，各已比较离开段极值均在
 共同端点且无否决时，`turn_dt/turn_price` 取最深的 `bc` 层。

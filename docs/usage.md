@@ -1152,8 +1152,12 @@ for parent in scan.results:
 
 `strict_nested_chain(divergence, units, layers, as_of, force_fn=None,
 force_method=None)`（课61区间套定位/课27定理）返回 `StrictChain`：
-重1为传入的严格背驰结果，重2起每重取上一重背驰段区间内最后一个
-次级中枢、围绕它比较两段力度（课61/课53推广）。每重 status：
+重1为传入的严格背驰结果。重2起，在上一重背驰段区间内做允许延伸的
+递归分解，围绕当前尾项的末枢比较两段力度（课53、61）。同一项内仍可
+比较进入段和多单元离开段。回入单列后，即便前一项尚未确认结束，
+也不把尾项并入旧离开段，或把旧端点当成本次定位。此时已有前枢但
+尾项未成枢，记 `no_compare_legs`。尾项形成自己的中枢及可比段后，
+按新窗口重算。每重 status：
 `bc`/`no_new_extreme`/`force_not_declining`（否决即停止下探）、
 `force_missing`/`force_unavailable`（证据缺失继续下探）、
 `no_sub_center`/`no_compare_legs`/`not_covered`（窗口不可建立）。

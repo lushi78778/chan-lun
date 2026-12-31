@@ -710,7 +710,7 @@ class TestStrictNestedChain(unittest.TestCase):
                          ('no_sub_center', STRICT_INSUFFICIENT))
 
     def test_no_compare_legs(self):
-        """中枢在区间首单元起(进入段为空): 对照窗口不可建立。"""
+        """进入段为空或末枢不属于当前尾项时，比较窗口不可建立。"""
         units, now = sample()
         r = scan_strict_divergence(units, now, 'main').results[0]
         legs = self._units([(72, 70, 10), (70, 71, 10), (71, 69, 10),
@@ -719,6 +719,17 @@ class TestStrictNestedChain(unittest.TestCase):
         chain = strict_nested_chain(r, units, [('sub', legs)], now)
         self.assertEqual((chain.levels[0].status, chain.levels[0].reason),
                          ('no_compare_legs', STRICT_INSUFFICIENT))
+
+        # 课53、61：s8回入后，s9创新低，不能拼接到旧枢的s5上比较。
+        prices = [72, 70, 67.5, 69, 68, 69.5, 65.5, 66, 67, 68.1, 65]
+        sub = self._units([(a, b, 6) for a, b in zip(prices, prices[1:])],
+                          'sub', units[12].start_dt)
+        chain = strict_nested_chain(
+            self.confirmed_parent(units, now), units, [('sub', sub)], now,
+            lambda a, b: self.fail('跨切点不得比较力度'), 'guard')
+        self.assertEqual(chain.levels[0].status, 'no_compare_legs')
+        self.assertEqual((chain.complete, chain.break_depth, chain.turn_dt),
+                         (False, None, None))
 
     def test_lesson61_open_rejection_stops_previously_located_chain(self):
         """课61：同一父级候选曾有细级定位，新证据否定后不沿用旧转折。"""

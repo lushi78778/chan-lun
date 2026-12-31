@@ -451,21 +451,23 @@ class StrictChain(namedtuple('StrictChainBase',
 def _chain_windows(units, direction):
     """区间内最后一个次级中枢与围绕它的对照/背驰段窗口(课61/53)。
 
-    leave为末次级中枢最后反向回试之后的全部单元, 延伸至区间
-    终点(含跨中枢移动单元); 中枢所在分解项单中枢时reference为
+    取覆盖区间终点的递归分解项。leave自该项末枢最后反向回试
+    之后至区间终点。单中枢时reference为
     其进入段a, 多中枢时为前中枢回试后段b(课61"只要是围绕一中枢
     的两段走势都可以比较力度"; 课53推广)。返回(code, reference,
     leave, center_range): code为None时窗口成立; no_sub_center为
     区间内无次级中枢; no_compare_legs为中枢存在但窗口不可建立
-    (无回试边界或对照/背驰段为空)。中枢区间冻结于首三单元,
+    (末枢与区间终点分属不同项、无回试边界或对照/背驰段为空)。中枢区间冻结于首三单元,
     延伸不改变(zd,zg)。
     """
     decomposed, traces = _level_up_traced(units)
-    last = next((i for i in range(len(traces) - 1, -1, -1)
-                 if traces[i]), None)
-    if last is None:
+    if not any(traces):
         return 'no_sub_center', None, None, None
-    spans = traces[last]
+    # 课38、39区分分解规则。此处沿用递归归属，课53、61的两个比较段
+    # 须围绕同一枢。回入后未成枢的尾项不能借前项的枢，也不能回退端点。
+    spans = traces[-1]
+    if not spans:
+        return 'no_compare_legs', None, None, None
     last_end = _tail(units, spans[-1], direction)
     if last_end is None:
         return 'no_compare_legs', None, None, None
@@ -473,7 +475,7 @@ def _chain_windows(units, direction):
     if not leave:
         return 'no_compare_legs', None, None, None
     if len(spans) == 1:
-        reference = units[decomposed[last].seg_start:spans[-1][0]]
+        reference = units[decomposed[-1].seg_start:spans[-1][0]]
     else:
         previous_end = _tail(units, spans[-2], direction)
         if previous_end is None:
