@@ -135,6 +135,17 @@ class TestTrackZhongYin(unittest.TestCase):
         self.assertEqual(r.end_signal, ("bs3", "down"))
         self.assertEqual(r.seg, (0, 3))
 
+        # 第四段整体在枢外，第三段不能兼任离开。随后回归也不重启旧枢。
+        prices = [1, 2, 1, 4, 3, 4, 1, 4, 3]
+        units = []
+        for a, b in zip(prices, prices[1:]):
+            unit = U(min(a, b), max(a, b))
+            unit.start_value, unit.end_value = a, b
+            units.append(unit)
+        self.assertEqual(track_zhongyin(units).to_dict(),
+                         track_zhongyin(units[:4]).to_dict())
+        self.assertIsNone(track_zhongyin(units).end_signal)
+
     def test_to_dict(self):
         """to_dict 落档口径"""
         units = [U(0, 4), U(1, 5), U(2, 6)]

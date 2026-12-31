@@ -49,7 +49,7 @@
 import math
 from typing import Any, Dict, List, Optional, Tuple
 
-from chan.third import _departure_side, _holds_return
+from chan.third import _departure_side, _endpoints, _holds_return
 from chan._intervals import _find_center, _first_nine_overlap, _overlap_center, _range3
 
 __all__ = [
@@ -131,7 +131,9 @@ def track_zhongyin(units):
            "down"), stage="ended"(课 89"总要面临某一个级别的第三
            买卖点去结束这个中枢震荡");
         5. 连续九个参与单元有共同交集 -> 重组提示, 离开打断连续性。
-        6. 单元耗尽 -> 终态即当前阶段(无未来函数)。
+        6. 有端点的首个枢外单元无法配对时，停在 leave_pending，
+           不报 bs3，不沿用旧枢；需由调用方另行核对分解。
+        7. 单元耗尽 -> 终态即当前阶段(无未来函数)。
     """
     n = len(units)
     if n < 3:
@@ -171,6 +173,12 @@ def track_zhongyin(units):
                     n_units += 1  # 回到核心才将先前跨沿的一段计入震荡。
                 leave_start = None
         if not overlaps:
+            if None not in _endpoints(u):
+                # 课61：第四段已在枢外或首个枢外段无法配对，缺独立离开回试。
+                # 固定分解的延伸已断，不把将来的回归再挂到旧枢。
+                leave_start = last = k
+                events.append((k, "leave_pending"))
+                break
             run_start = k + 1
         if not overlaps or _departure_side(u, center) is not None:
             # 课61第四段可以从核心内出发。枢外区间本身不能证明发生了回试。

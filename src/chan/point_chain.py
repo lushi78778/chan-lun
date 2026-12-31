@@ -166,7 +166,7 @@ def _formation_third(moves, context, kind):
     p = context.first_point
     ctx = ThirdPointContext(p.point_id, p.level, p.sub_level, center)
     start = _time(moves[first + 2].end_dt, kind)
-    third = _first_third(moves[first + 3:], ctx, kind, start, allow_touch=False)
+    third = _first_third(moves[first + 3:], ctx, kind, start, structural=True)
     return [third] if third is not None else []
 
 

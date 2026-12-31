@@ -104,13 +104,13 @@ def find_third_points(moves, contexts, as_of):
         if not _price(center.zd)<=_price(center.zg):
             raise ValueError('中枢须ZD<=ZG')
         group=groups.get(context.sub_level,[])
-        point = _first_third(group, context, kind, known, allow_touch=True)
+        point = _first_third(group, context, kind, known, structural=False)
         if point is not None:
             out.append(point)
     return sorted(out,key=lambda point:_time(point.confirmed_dt,kind))
 
 
-def _first_third(group, context, kind, start, allow_touch):
+def _first_third(group, context, kind, start, structural):
     """调用方指定可核实的搜索起点，实际可用时间仍包含中枢确认证据。"""
     center = context.center
     bounds = (center.zd, center.zg)
@@ -124,7 +124,10 @@ def _first_third(group, context, kind, start, allow_touch):
         confirmed = max((confirmed, leave.confirmed_dt, pull.confirmed_dt),
                         key=lambda dt: _time(dt, kind))
         side = _departure_side(leave, bounds)
-        if _holds_return(leave, pull, bounds, side, allow_touch):
+        if structural and not _overlap_center(leave, bounds):
+            # 已有完整成枢前史。首次整段脱离后，旧枢不能再借后续走势出点。
+            break
+        if _holds_return(leave, pull, bounds, side, allow_touch=not structural):
             return ThirdPoint('buy3' if side == 'up' else 'sell3', context.context_id,
                               center.center_id, context.level, pull.end_dt, pull.end_price,
                               confirmed, leave.move_id, pull.move_id)

@@ -300,7 +300,7 @@ docstring 与模块测试。
 中枢的连续九段存在共同价格，首次满足时发一次。事件的 `index` 为
 确认延伸时的位置，`detail.window_start` 为窗口起点，`detail.xd_count`
 为当时跨度。`track_zhongyin` 的 `upgraded` 及 `upgrade` 要求连续九个
-参与单元共同重叠，离开后回到核心重新计连续窗口，累计数仍见 `n_units`。
+参与单元共同重叠，完全脱离后回到核心重新计连续窗口，累计数仍见 `n_units`。
 
 `CenterEvent.is_upper_candidate` 是只读派生属性，`expanded_up` 和
 `reorganized` 为真。序列化键集不变，读取字典时按 `kind` 区分。
@@ -315,6 +315,10 @@ docstring 与模块测试。
 `track_zhongyin` 的 `bs3` 同样要求分离，使用连续的 `start_price/end_price`
 或 `start_value/end_value` 判断离开及反向回试。有时间字段时端点时间也须衔接。
 仅有 high/low 可跟踪区间，无法确认结束。序号表示输入位置，调用方负责截断。
+有端点的首个全段脱离单元若不能配成回试，`track_zhongyin` 保持
+`center`，`seg` 截至该单元，末事件为 `leave_pending`。该分解下
+旧枢停止搜索。自动点位链同样停止为旧枢找三类点。独立守价接口仍由
+调用方指定有效的中枢上下文，不从价格条件推断中枢寿命。
 
 1.3.0 起，`zs_relation` 新增 `overlap`，指两个核心自身有交集，含单点。
 `expand` 要求核心严格分离、波动区间相交，对应谱系中的 `higher_level`。
