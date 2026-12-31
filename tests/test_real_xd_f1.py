@@ -184,7 +184,8 @@ class TestRealXdF1(unittest.TestCase):
         """课53、61：按既有106笔核对进入、内部、离开和跨中枢误配。"""
         # 仅作算法回归，不把这些笔级候选追加为独立理论标签。
         for case in load_labels()['cases']:
-            result = chan.analyze_bars(raw_bars(case), bi_standard='106')
+            bars = raw_bars(case)
+            result = chan.analyze_bars(bars, bi_standard='106')
             ends = {str(bi.end_dt): i for i, bi in enumerate(result.bis)}
             pairs = [(p['zs_idx'], ends[p['dt']]-2, ends[p['dt']]) for p in result.pan_bc]
             for zi, a, c in pairs:
@@ -198,8 +199,19 @@ class TestRealXdF1(unittest.TestCase):
                                  (result.bis[11].start_dt, result.bis[13].end_dt))
                 self.assertEqual([p for p in pairs if p[0] == 1], [(1, 10, 12), (1, 12, 14)])
             if case['id'] == '512880-day-20181008-20191108':
+                # 课24：笔16虽向上但全程无红柱，不能用绿柱绝对值认定16→18减弱。
+                idx = {str(bar['dt']): i for i, bar in enumerate(bars)}
+                red = []
+                for i in (16, 18, 20):
+                    bi = result.bis[i]
+                    self.assertEqual(bi.direction, 'up')
+                    values = result.hist[idx[str(bi.start_dt)]:idx[str(bi.end_dt)] + 1]
+                    red.append(sum(max(v, 0) for v in values))
+                self.assertEqual(red[0], 0)
+                self.assertGreater(red[1], red[2])
+                self.assertGreater(red[2], 0)
                 self.assertEqual([p for p in pairs if p[0] == 2],
-                                 [(2, 15, 17), (2, 16, 18), (2, 18, 20)])
+                                 [(2, 15, 17), (2, 18, 20)])
 
     def test_frozen_foundation_and_completed_xd_f1_tables(self):
         """课62/106/67/38: 原始包含、分型、笔与XD→F1最终完整表。"""
