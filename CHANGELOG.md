@@ -17,6 +17,11 @@
 
 ## 1.3.0（开发中，未发布）
 
+- **行为变化**　按课77修正 `classify_gap`。回补后尚未创新极值时，
+  默认返回 `strength="pending"`、`exhaustion=False`。新增可选关键字
+  `reversal_confirm_index`，仅在原趋势转折已确认且截至确认时仍未创新极值
+  时标记弱势衰竭。
+
 - **行为变化**　按课44修正 `classify_minor_turn`。反向走势恰好触及三买回试段
   高点或三卖回抽段低点时，按次级别证据判档。仅严格越过才进入 `breakout`。
   `necessary_met` 仍只取决于次级别三类点。

@@ -54,6 +54,11 @@
 | 因果谱系与诊断 | `lineage` `rounds` `causal_graph` | `track_center_lineage` `track_rounds` `causal_graph_dot` | 走势/单元序列 | 事件谱系 |
 | 理论辅助模块 | `gap` `kiss` `strength` `turn` `minor_turn` `zhongyin` `osc` `biaoli` `levels` `sector` `fxpower` `macd_guard` `ma_points` `nest` `decompose` `recurse` | `classify_gap` `find_kisses` `classify_bc_turn` `track_zhongyin` `oscillation_monitor` `decompose_levels` … | 各模块声明的最小输入 | 课理论工程化，阈值已声明 |
 
+`classify_gap(gap, bars, *, reversal_confirm_index=None)` 自 1.3.0 起在
+`status="filled_no_new_extreme"` 下区分待定（`pending`）与已确认弱势
+（`weak`）。`exhaustion` 仅在后者为真。转折确认下标必须是回补之后、
+当前可见序列内的整数，否则抛出 `ValueError`。
+
 ### 2.1 线段起点前提（1.2.0）
 
 `find_xds(bis, origin_premise=None, *, legacy_gap=False)` 自 1.3.0 起默认检查

@@ -49,8 +49,8 @@ chan.gap —— 缺口识别与力度三分类
        力度三分类, 不做性质三分;
     6. 「这里的级别和缺口所在的 K 线图无关, 只和理论中的走势类型级别
        有关」(课 77)——衰竭性缺口"至少制造更大级别调整"的级别推断
-       同样依赖走势类型级别, 本模块仅在 weak 分类上标注衰竭特征,
-       不推断调整级别。
+       同样依赖走势类型级别, 本模块仅在调用方已确认原趋势转折且回补后
+       至确认时未创新极值时标注衰竭特征, 不推断调整级别。
 
 兼容: Python 3.6, 仅标准库 + typing。
 """
@@ -211,7 +211,8 @@ def _fill_gap(gap: Gap, bars: List[Dict[str, Any]]) -> Optional[int]:
     return None
 
 
-def classify_gap(gap: Gap, bars: List[Dict[str, Any]]) -> Dict[str, Any]:
+def classify_gap(gap: Gap, bars: List[Dict[str, Any]], *,
+                 reversal_confirm_index: Optional[int] = None) -> Dict[str, Any]:
     """缺口力度三分类(课 77: 强势 / 平势 / 弱势)
 
     理论依据(课 77): 「根据缺口的是否回补, 就构成了对走势行情力度的
@@ -224,9 +225,9 @@ def classify_gap(gap: Gap, bars: List[Dict[str, Any]]) -> Dict[str, Any]:
         2. 回补完成后, 在**回补完成 K 线之后**的 K 线里出现 high 超过
            回补前趋势已达到的最高价(参照极值 ref, 含回补完成 K 线
            本身的高点) -> strength="neutral"(二、回补后继续新高, 平势);
-        3. 已回补但此后未再出现新高 -> strength="weak"(三、回补后
-           不能新高, 弱势; 即衰竭性缺口特征——原文: 「一旦缺口回补后
-           不再新高、新低, 那么就意味着原来的趋势发生逆转」)。
+        3. 回补后至原趋势转折确认时仍未新高 -> strength="weak"。
+           仅有截至当前未新高的事实 -> strength="pending"(证据待定,
+           非第四种力度)。课 77 未规定等待根数。
 
     参照极值 ref 的取法(重要口径):
         ref = 缺口形成后(第 index_b 根起)至回补完成 K 线(含)之间,
@@ -245,24 +246,21 @@ def classify_gap(gap: Gap, bars: List[Dict[str, Any]]) -> Dict[str, Any]:
 
     参数:
         gap: find_gaps 输出的缺口对象。
-        bars: 与 find_gaps 相同的完整 bar 序列(gap 的下标基于它)。
+        bars: 与 find_gaps 同起点、按观察时刻截断的原始 K 线序列。
+        reversal_confirm_index: 可选。调用方独立确认该缺口所在原趋势
+            发生转折时的可见 K 线下标(从 0 起, 不是转折端点下标)。
+            必须晚于回补且在输入内, 否则抛出 ValueError。盘整普通缺口
+            或无确认依据时不传。函数不自行识别趋势级别或验证结构归属。
 
-    未来依赖(重要): 本函数向后扫描缺口之后的**全部** bars 判定
-    回补与回补后新高/新低, fill_index/extreme_value/strength 均由
-    bars 末端决定。实时/回放场景调用方必须先按观察时刻截断 bars,
-    否则结果含未来信息; 传入截至观察时刻的前缀序列即为当下口径
-    ("截至当前未回补"等)。
+    时序约定: 默认扫描整个可见前缀。提供转折确认时只比较到确认当根
+    (含), 期间若已创新极值则为平势。确认后的走势不改写原趋势的判断。
+    回放时禁止提前传入未来确认信息。
 
     返回: dict, 字段:
         status: "unfilled"(未回补) / "filled_new_extreme"(回补后
-            继续新高或新低) / "filled_no_new_extreme"(回补后不能
-            新高、新低);
-        strength: "strong" / "neutral" / "weak"(课 77 力度三分类,
-            与 status 一一对应: 不回补=强势 / 回补后继续新高新低=
-            平势 / 回补后不能新高新低=弱势);
-        exhaustion: 布尔。True = 具备衰竭性缺口特征(仅 weak 时 True;
-            原文: 衰竭性缺口意味着原趋势逆转, 至少出现更大级别调整,
-            调整级别推断依赖走势类型上下文, 此处只标注特征);
+            继续新高或新低) / "filled_no_new_extreme"(截至判定时未创新极值);
+        strength: "strong" / "neutral" / "weak", 证据待定为 "pending";
+        exhaustion: 布尔。仅 weak 为 True, False 包括尚未确认。
         fill_index / fill_dt: 回补完成的 K 线下标与 dt, 未回补为 None;
         extreme_value: "新高/新低"的参照极值 ref(未回补时为 None;
             已回补时 = 缺口形成后至回补完成 K 线(含)的趋势极值,
@@ -281,12 +279,18 @@ def classify_gap(gap: Gap, bars: List[Dict[str, Any]]) -> Dict[str, Any]:
 
     # 第一步: 判定回补(课 77: 「该缺口区间最终全部再次出现成交」)
     fill_index = _fill_gap(gap, bars)
+    stop = len(bars)
+    if reversal_confirm_index is not None:
+        if (isinstance(reversal_confirm_index, bool)
+                or not isinstance(reversal_confirm_index, int)
+                or fill_index is None
+                or not fill_index < reversal_confirm_index < len(bars)):
+            raise ValueError("转折确认下标须为回补完成之后且在可见序列内的整数")
+        stop = reversal_confirm_index + 1
     if fill_index is None:
         # 「一、不回补, 这显然是强势的」——未回补即强势, 分类结束
         return result
 
-    result["status"] = "filled_no_new_extreme"  # 先按三预设, 下面修正
-    result["strength"] = "weak"
     result["fill_index"] = fill_index
     result["fill_dt"] = bars[fill_index]["dt"]
 
@@ -301,32 +305,19 @@ def classify_gap(gap: Gap, bars: List[Dict[str, Any]]) -> Dict[str, Any]:
         ref = min(bars[k]["low"] for k in range(gap.index_b, fill_index + 1))
     result["extreme_value"] = ref
 
-    # 第三步: 回补完成 K 线之后是否出现继续新高/新低
-    # (时序口径见 docstring: 只统计 fill_index 之后的 K 线)
-    made_new_extreme = False
-    for k in range(fill_index + 1, len(bars)):
+    # 只检查原趋势的可见区间。确认当根已经创新极值时, 平势优先。
+    for k in range(fill_index + 1, stop):
         if gap.direction == "up":
-            # 向上缺口: 「回补后继续新高」= 后续出现 high 严格超过 ref
-            # (等于 ref 不算新高)
-            if bars[k]["high"] > ref:
-                made_new_extreme = True
-                break
+            new_extreme = bars[k]["high"] > ref
         else:
-            # 向下缺口: 「回补后继续新低」= 后续出现 low 严格低于 ref
-            if bars[k]["low"] < ref:
-                made_new_extreme = True
-                break
+            new_extreme = bars[k]["low"] < ref
+        if new_extreme:
+            result["status"] = "filled_new_extreme"
+            result["strength"] = "neutral"
+            return result
 
-    if made_new_extreme:
-        # 「二、回补后继续新高或新低, 这是平势的」
-        result["status"] = "filled_new_extreme"
-        result["strength"] = "neutral"
-    else:
-        # 「三、回补后不能新高、新低, 因而出现原来走势的转折,
-        # 这是弱势的」——衰竭性缺口特征(课 77), 调整级别推断
-        # 依赖走势类型上下文, 此处只做标注
-        result["status"] = "filled_no_new_extreme"
-        result["strength"] = "weak"
-        result["exhaustion"] = True
-
+    # 课 77 的弱势还需要原走势转折。没有后续 K 线也只能待定。
+    result["status"] = "filled_no_new_extreme"
+    result["exhaustion"] = reversal_confirm_index is not None
+    result["strength"] = "weak" if result["exhaustion"] else "pending"
     return result

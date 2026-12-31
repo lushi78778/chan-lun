@@ -249,7 +249,7 @@ class TestClassifyGap(unittest.TestCase):
         g = find_gaps(bars)[0]
         r = classify_gap(g, bars)
         self.assertEqual(r["status"], "filled_no_new_extreme")
-        self.assertEqual(r["strength"], "weak")
+        self.assertEqual(r["strength"], "pending")
 
     def test_equal_extreme_not_new_high(self):
         """新高须严格超过 ref: 后续 high == ref(等于)不算继续新高"""
@@ -261,7 +261,7 @@ class TestClassifyGap(unittest.TestCase):
         ])
         g = find_gaps(bars)[0]
         r = classify_gap(g, bars)
-        self.assertEqual(r["strength"], "weak")
+        self.assertEqual(r["strength"], "pending")
 
     def test_filled_no_new_extreme_weak_exhaustion(self):
         """分支三「回补后不能新高、新低, 因而出现原来走势的转折,
@@ -271,11 +271,18 @@ class TestClassifyGap(unittest.TestCase):
             (2, 15.0, 12.0),     # 向上缺口 [10, 12]
             (3, 14.5, 13.0),
             (4, 14.0, 9.0),      # 回补完成
-            (5, 13.0, 11.0),     # 反弹不过 ref=15, 走势转折
+            (5, 13.0, 11.0),     # 反弹不过 ref=15, 尚不能确认转折
             (6, 11.5, 10.0),
         ])
         g = find_gaps(bars)[0]
-        r = classify_gap(g, bars)
+        for end in (4, 5, 6):
+            r = classify_gap(g, bars[:end])
+            self.assertEqual(r["strength"], "pending")
+            self.assertFalse(r["exhaustion"])
+        with self.assertRaises(ValueError):
+            classify_gap(g, bars[:5], reversal_confirm_index=5)
+        # 假定上游在第 6 根独立确认原趋势转折。
+        r = classify_gap(g, bars, reversal_confirm_index=5)
         self.assertEqual(r["status"], "filled_no_new_extreme")
         self.assertEqual(r["strength"], "weak")
         self.assertTrue(r["exhaustion"])
@@ -304,11 +311,12 @@ class TestClassifyGap(unittest.TestCase):
             (2, 9.5, 8.0),       # 向下缺口 [9.5, 10], 最低 8
             (3, 9.0, 8.5),
             (4, 12.5, 9.0),      # 回补完成
-            (5, 11.5, 9.5),      # low 9.5 > ref 8, 不再新低 -> 弱势
+            (5, 11.5, 9.5),      # low 9.5 > ref 8, 暂未新低
             (6, 12.0, 10.5),
         ])
         g = find_gaps(bars)[0]
-        r = classify_gap(g, bars)
+        self.assertEqual(classify_gap(g, bars)["strength"], "pending")
+        r = classify_gap(g, bars, reversal_confirm_index=5)
         self.assertEqual(r["status"], "filled_no_new_extreme")
         self.assertEqual(r["strength"], "weak")
         self.assertTrue(r["exhaustion"])
