@@ -647,6 +647,12 @@ class TestBuySellPoints(unittest.TestCase):
         self.assertEqual(len(r2), 1, res)
         self.assertAlmostEqual(r2[0]["b1_price"], 9.0)
         self.assertAlmostEqual(r2[0]["price"], 9.8)
+        self.assertFalse(r2[0]["weak"])
+        bis.pop()
+        mk_bi("down", 10.5, 8.9, 8, 12)
+        _, weak = find_buy_points(bis, [zs], trend_bc)
+        self.assertTrue(weak["weak"])
+        self.assertEqual((weak["anchor_dt"], weak["dt"], weak["price"]), ("d4", "d12", 8.9))
 
     def test_sell2_carries_s1_price(self):
         """二卖事件携带一卖高点 s1_price(镜像)"""
@@ -669,6 +675,12 @@ class TestBuySellPoints(unittest.TestCase):
         r2 = [r for r in res if r["type"] == 2]
         self.assertEqual(len(r2), 1, res)
         self.assertAlmostEqual(r2[0]["s1_price"], 12.0)
+        self.assertFalse(r2[0]["weak"])
+        bis.pop()
+        mk_bi("up", 11, 12.1, 8, 12)
+        _, weak = find_sell_points(bis, [zs], trend_bc)
+        self.assertTrue(weak["weak"])
+        self.assertEqual((weak["anchor_dt"], weak["dt"], weak["price"]), ("d4", "d12", 12.1))
 
     def test_buy3_min_power_ratio(self):
         """三买力度过滤参数化: None=默认(>1.0), 数值=比值下限"""

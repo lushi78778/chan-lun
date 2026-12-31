@@ -335,7 +335,7 @@ def confirm_buy2_30m(bars30: List[Dict[str, Any]], buy1_price: float,
                      pierce_tol: float = 0.0) -> Dict[str, Any]:
     """二买轻量 30m 确认: 30m 底分型 + 回调低点不破一买低点
 
-    二买没有"离开中枢"结构, 不套用三买的区间套背驰判定, 改用
+    本入口只检查30m辅助条件。课101允许弱二买及二三合一, 此处用
     两条轻量确认: ①信号日窗口内 30m 出现底分型; ②该底分型低点
     (回调低点)不破日线一买低点(允许轻微刺破, 见 pierce_tol)。
 
@@ -352,7 +352,7 @@ def confirm_buy2_30m(bars30: List[Dict[str, Any]], buy1_price: float,
     返回 dict:
         status: confirmed(底分型确认且不破一买低点) /
                 weak(轻微刺破, pierce_tol 内) /
-                broke(跌破一买低点超 pierce_tol, 二买结构失效) /
+                broke(跌破一买低点超 pierce_tol, 未通过30m守价筛选) /
                 stale(窗口内无底分型) / no_data
         + fx_dt / low30 / dist_b1(低点距一买低点的百分比) / note
     """
@@ -394,7 +394,7 @@ def confirm_buy2_30m(bars30: List[Dict[str, Any]], buy1_price: float,
             pierce_tol * 100.0)
     else:
         out["status"] = "broke"
-        out["note"] = "30m 低点跌破一买低点超 {0:.2f}%, 二买结构失效".format(
+        out["note"] = "30m 低点跌破一买低点超 {0:.2f}%, 未通过30m守价筛选".format(
             pierce_tol * 100.0)
     return out
 

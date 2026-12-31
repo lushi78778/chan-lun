@@ -6,11 +6,11 @@ chan.bs —— 兼容的笔级三类买卖候选(基于笔级中枢)
 理论最终依据为 108 课原文；原文核验与覆盖状态见实现计划 §6。
 
   第一类买点: 下跌趋势背驰点(最后一个中枢 DD 之下的背驰段终点);
-  第二类买点: 第一类买点后第一次次级别回调的低点(不破一买低点);
+  第二类买点: 第一类买点后首次反弹再回试的结束点(允许低于一买);
   第三类买点: 次级别向上离开中枢后回抽, 低点不破 ZG;
   卖点镜像。
 
-  上述是不破一类点的旧笔级简化口径, 不是第101课完整定义。
+  此处取笔级相邻两笔作为结构候选, 不证明中阴状态。
   课101允许弱二买低于一买; 已确认次级走势的新条件入口见
   chan.second.find_second_points。笔级简化入口不把单笔
   自动视为已完成次级走势, 也不提供真实确认时间。
@@ -58,8 +58,8 @@ def _after_formation(bis, zs):
 def _anchored_points(bis, anchor, index):
     """课17、101：只消费锚点后紧接的反向笔和回试笔，不跨过失败回试。
 
-    当前层只输出守住一类极值的笔级候选。突破极值的弱二类须另有
-    次级走势完成及中阴上下文，见 find_second_points。
+    弱二类按回试端点与锚点的原价比较。真实次级走势完成及中阴上下文
+    另见 find_second_points。
     """
     buy = anchor["direction"] == "down"
     price = anchor["price"]
@@ -76,11 +76,15 @@ def _anchored_points(bis, anchor, index):
             or origin.end_dt != first.start_dt or price != first.start_value
             or first.end_dt != pull.start_dt or first.end_value != pull.start_value):
         return points
-    if (pull.end_value >= price if buy else pull.end_value <= price):
-        points.append({"type": 2, "dt": str(pull.end_dt), "price": pull.end_value,
-                       "basis": "一买后第一次回调不破前低" if buy else "一卖后第一次反弹不破前高",
-                       "zs_idx": anchor.get("zs_idx"), "anchor_dt": anchor["dt"],
-                       ("b1_price" if buy else "s1_price"): round(price, 4)})
+    weak = pull.end_value < price if buy else pull.end_value > price
+    if weak:
+        basis = "首次回调低于一买，弱二买候选" if buy else "首次反弹高于一卖，弱二卖候选"
+    else:
+        basis = "一买后第一次回调不破前低" if buy else "一卖后第一次反弹不破前高"
+    points.append({"type": 2, "dt": str(pull.end_dt), "price": pull.end_value,
+                   "basis": basis, "weak": weak,
+                   "zs_idx": anchor.get("zs_idx"), "anchor_dt": anchor["dt"],
+                   ("b1_price" if buy else "s1_price"): round(price, 4)})
     return points
 
 
@@ -152,7 +156,7 @@ def find_buy_points(bis: List[Any], zss: List[Any],
             basis: 人类可读的判定依据;
             zs_idx: 依据中枢在 zss 中的下标;
             power_ratio: 三买的离开/回抽力度比(二买无此键);
-            二买事件额外携带 anchor_dt(一买端点)与 b1_price(一买低点);
+            二买事件额外携带 weak(是否低于一买)、anchor_dt(一买端点)与 b1_price(一买低点);
             三买事件额外携带 zs_zd / zs_zg / pull_start_dt / pull_end_dt /
             pull_start / pull_end(中枢上下沿与回抽笔端点, 供跨级别确认)。
 
@@ -161,8 +165,7 @@ def find_buy_points(bis: List[Any], zss: List[Any],
           ZG, 且离开力度大于回拉力度(或满足 min_power_ratio); 每个中枢
           只判定第一次回抽;
         - 一买: trend_bc 中第一个 direction='down' 的背驰候选;
-        - 二买: 一买事件之后, 第一根向上笔之后的回抽笔, 低点不破
-          一买低点(b1_price)。
+        - 二买: 一买事件之后, 紧接的向上笔及其回抽笔结束点, 低于一买标弱。
     """
     out = [point for up, point in _third_points(bis, zss, min_power_ratio) if up]
     out.extend(_first_anchor_points(bis, trend_bc, "down"))
@@ -178,8 +181,8 @@ def find_sell_points(bis: List[Any], zss: List[Any],
         - 三卖: 首三笔形成中枢后，向下离开中枢(笔终点 < ZD)后的第一根回抽笔, 高点不升破
           ZD, 且离开力度大于回拉力度(或满足 min_power_ratio);
         - 一卖: trend_bc 中第一个 direction='up' 的背驰候选;
-        - 二卖: 一卖事件之后, 第一根向下笔之后的回抽笔, 高点不升破
-          一卖高点; 事件额外携带 anchor_dt(一卖端点)与 s1_price(一卖高点)。
+        - 二卖: 一卖事件之后, 紧接的向下笔及其回抽笔结束点, 高于一卖标弱;
+          事件额外携带 weak、anchor_dt(一卖端点)与 s1_price(一卖高点)。
     """
     out = [point for up, point in _third_points(bis, zss, min_power_ratio) if not up]
     out.extend(_first_anchor_points(bis, trend_bc, "up"))

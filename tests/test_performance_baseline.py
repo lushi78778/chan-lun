@@ -69,7 +69,7 @@ FROZEN_SCALE = {
     ('daily', '81'): dict(new_bars=929, fxs=420, bis=101, xds=16, bi_zss=13,
                           xd_zss=3, buy=5, sell=3, levels=[101, 7, 1]),
     ('daily', '106'): dict(new_bars=929, fxs=420, bis=127, xds=18, bi_zss=19,
-                           xd_zss=3, buy=11, sell=9, levels=[127, 7, 1]),
+                           xd_zss=3, buy=11, sell=11, levels=[127, 7, 1]),
     ('minute', '81'): dict(new_bars=1153, fxs=527, bis=119, xds=15, bi_zss=11,
                            xd_zss=3, buy=8, sell=4, levels=[119, 5, 1]),
     ('minute', '106'): dict(new_bars=1153, fxs=527, bis=161, xds=21, bi_zss=19,
