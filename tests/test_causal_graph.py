@@ -103,7 +103,7 @@ class TestLineageGraph(unittest.TestCase):
         self.assertIn('  "[\\"main\\",\\"u0\\"]" [label="main 110~115"];', dot)
         self.assertIn('  "[\\"main\\",\\"u15\\"]" [label="main 70~76"];', dot)
         self.assertIn('  "[\\"trend\\",\\"u0\\",\\"u5\\"]" '
-                      '[label="trend 90~95"];', dot)
+                      '[label="trend 候选 90~95"];', dot)
         # 课20定理二新生边与 expanded_up 来源边
         self.assertIn('  "[\\"main\\",\\"u0\\"]" -> "[\\"main\\",\\"u5\\"]" '
                       '[label="higher_level"];', dot)
@@ -130,7 +130,7 @@ class TestLineageGraph(unittest.TestCase):
                       '"[\\"trend\\",\\"nine_segment\\",\\"u0\\"]" '
                       '[label="reorganized: nine_segment"];', dot)
         self.assertIn('  "[\\"trend\\",\\"nine_segment\\",\\"u0\\"]" '
-                      '[label="trend 109~114"];', dot)
+                      '[label="trend 候选 109~114"];', dot)
 
     def test_empty_lineage_minimal_graph(self):
         """空谱系输出最小图, 不虚构节点。"""

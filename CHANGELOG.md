@@ -17,6 +17,12 @@
 
 ## 1.3.0（开发中，未发布）
 
+- **行为变化**　按课35、69、70区分九段计数、重组候选和走势完成。
+  `extended_9` 保留计数。仅连续九单元共同重叠时，`track_zs`、
+  `track_zhongyin`、`track_center_lineage` 才提示九段重组，允许单点交集。
+  新增只读属性 `CenterEvent.is_upper_candidate`，因果图标明扩展和重组候选。
+  一般递归与完成确认规则不变。
+
 - **行为变化**　按课77修正 `classify_gap`。回补后尚未创新极值时，
   默认返回 `strength="pending"`、`exhaustion=False`。新增可选关键字
   `reversal_confirm_index`，仅在原趋势转折已确认且截至确认时仍未创新极值

@@ -24,6 +24,21 @@ def _overlap3(units: List[Any], start: int) -> bool:
     return zd <= zg  # 闭区间端点相等仍有交集。
 
 
+def _first_nine_overlap(units: List[Any], start: int, stop: int,
+                        previous_stop: int) -> Optional[int]:
+    """在 [start, stop) 找首个连续九单元共同交集, 返回窗口起点。
+
+    课69“所有都重合”的几何特例, 含单点。只筛重组候选, 不证明
+    走势完成, 也不限制课35的一般递归。
+    """
+    # 此前已检查到 previous_stop（不含），只查末端新到达的窗口。
+    for i in range(max(start, previous_stop - 8), stop - 8):
+        window = units[i:i + 9]
+        if max(u.low for u in window) <= min(u.high for u in window):
+            return i
+    return None
+
+
 def _overlap_center(unit: Any, center: Tuple[float, float]) -> bool:
     """课 20 单元与中枢 [ZD,ZG] 是否重叠, 含端点触及。"""
     return not (unit.high < center[0] or unit.low > center[1])

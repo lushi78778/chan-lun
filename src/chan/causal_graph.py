@@ -11,7 +11,7 @@ DOT 源文本, 库不引入渲染依赖: 同输入同输出, 逐节点逐边按�
     (取 version 0 冻结快照); extended 计入自环标签(课 20 延伸);
   - formed 边按课 20 定理二新生关系: 前中枢 -> 新中枢, relation
     为边标签; 首中枢无前驱不连边, 不虚构来源;
-  - expanded_up/reorganized 边由来源中枢指向上层中枢(课 20 波动
+  - expanded_up/reorganized 边由来源中枢指向上层中枢候选(课 20 波动
     重叠/课 69+70 重组), basis 标记入边;
   - 轮次节点=锚点 point_id, 标签为 side 与课 108 构造 phase;
     移交边仅在该轮 handed_over_dt 已登记且存在同侧后继轮次时连接
@@ -43,8 +43,9 @@ def _graph_id(identity, domain):
 
 def _center_node(event, lineage, domain=None):
     snap = lineage.snapshot(event.center_id, 0)
+    label = snap.level + " 候选" if event.is_upper_candidate else snap.level
     return '  "%s" [label="%s %s~%s"];' % (
-        _graph_id(event.center_id, domain), _esc(snap.level), _esc(snap.zd), _esc(snap.zg))
+        _graph_id(event.center_id, domain), _esc(label), _esc(snap.zd), _esc(snap.zg))
 
 
 def _lineage_lines(lineage, domain=None):

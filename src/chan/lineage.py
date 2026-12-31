@@ -16,36 +16,31 @@ chan.lineage —— 中枢演化谱系(课 20/35, 计划 §11.7)
 口径上重放该状态机(recurse._level_up_traced), 不复制或改变
 公开切分规则。
 
-事件模型(0.11.2 范围):
+事件模型:
   - formed: 中枢首现, 冻结首三段交集 [ZD,ZG](端点连续下与课 20
     ZG=min(g1,g2)/ZD=max(d1,d2) 等价)、Z 段极值 GG/DD、组成与
     证据到达时刻;
   - extended: 延伸(课 20 定理一), 保留形成身份, 产生新快照版本,
     [ZD,ZG] 不变, GG/DD 随 Z 段增长;
-  - expanded_up: 升级(课 20 开篇"一个走势中枢完成前，其波动触及
+  - expanded_up: 扩展候选(课 20 开篇"一个走势中枢完成前，其波动触及
     上一个走势中枢或延伸时的某个瞬间波动区间，由此产生更大级别
-    的走势中枢", 与中心定理二 higher_level 分支同一触发): 新中枢
+    的走势中枢", 与中心定理二 higher_level 分支同一触发): 候选
     取 upper_level 新身份, source_center_ids=参与波动重叠的前后
-    连续同级别中枢; 上层中枢 zd/zg=两来源波动的交集
+    连续同级别中枢; 候选区间 zd/zg=两来源波动的交集
     [max(前DD,后DD), min(前GG,后GG)](higher_level 下非空可证:
     形成三单元首单元必为 Z 段且触及本中枢, 故后DD<=后ZG<前ZD
     <=前GG 与后GG>=前DD 保证交集非空), gg/dd=来源波动并集口径,
-    组成为前中枢全程至后中枢首次满足关系的快照; 定理二为等级价条件, 递归
+    组成为前中枢全程至后中枢首次满足关系的快照; 递归
     复合(三个同级别走势类型重叠)的严格验证不在此版本。
   - 新生关系: 非首个中枢的 formed 事件按课 20 中心定理二记录与前
     中枢(形成当时最新快照)的关系 down_continue/up_continue/
     higher_level/overlap; 前中枢此后延伸不回改已冻结关系。
-  - reorganized: 重组(课 69 "九段可延伸成5分钟中枢, 可不等于5分钟
-    中枢就一定是九段" + 课 70 多样性分解原则/结合律): 同级别中枢
-    延伸跨过 9 个组成单元时, 连续三组三单元(各组看成一次级别走势,
-    区间为组内极值并集)的交集构成高一级别中枢(课 35 三重叠); 新
-    中枢取 upper_level 新身份并携带 basis='nine_segment' 标记与
-    source_center_ids(原同级别中枢), 旧身份不删除且此后继续延伸
-    (课 20 级别延续定理一)。首九单元冻结为上层形成快照, zd/zg 为
-    三组区间交集, gg/dd 为首三次级别走势极值(即首九单元极值);
-    中枢级别由递归层级分辨(课 69), 不是段数。上层中枢此后的延伸
-    与课 70 "等走势走出最自然的选择再继续更合理的划分"的再划分
-    无机械判据, 不在本版本, 保留输入前提。
+  - reorganized: 课69答疑中“所有都重合”的特殊分解。连续九单元
+    共同交集非空时, 课70结合律下取首个合格窗口, 三组三单元各取
+    价格包络, 包络交集记作上层候选区间。保留原身份继续延伸。
+    expanded_up 与 reorganized 均记录上层结构线索, 不生成完成走势。
+    两枢波动重叠或三组包络相交都不能证明组内走势完成。一般递归
+    另用已确认的连续走势类型按课35构造, 不要求九段。
 
 定序: 事件按到达批时刻排序; 同一批内 formed 先于 extended 先于
 expanded_up 先于 reorganized, 再按中枢身份字典序。同一时刻多单元
@@ -67,7 +62,7 @@ from __future__ import print_function
 from collections import namedtuple
 from typing import Any, List, Optional
 
-from chan._intervals import _range3
+from chan._intervals import _first_nine_overlap, _range3
 from chan.completion import _visible_units
 from chan.recurse import _level_up_traced, _unit_dir
 from chan.second import _text
@@ -109,9 +104,8 @@ class CenterEvent(namedtuple('CenterEventBase',
     """中枢演化事件。
 
     kind: formed=首现(冻结首三段) / extended=延伸(新快照版本) /
-      expanded_up=升级(课 20 波动重叠, 上层中枢新身份) /
-      reorganized=重组(课 69 九段延伸 + 课 70 多样性分解, 上层中枢
-      新身份);
+      expanded_up=扩展候选(课 20 波动重叠) /
+      reorganized=重组候选(课 69 九段延伸 + 课 70 多样性分解);
     version 指向同身份快照; prev_center_id/relation 仅 formed 事件
       携带(课 20 定理二, 以前中枢形成当时最新快照为证据基准),
       extended 与 expanded_up 事件为 None; source_center_ids 仅
@@ -122,6 +116,11 @@ class CenterEvent(namedtuple('CenterEventBase',
       生事件的内容与顺序不变。
     """
     __slots__ = ()
+
+    @property
+    def is_upper_candidate(self):
+        """上层候选的来源事件, 不代表上层走势完成。"""
+        return self.kind in (_EXPANDED_UP, _REORGANIZED)
 
     def to_dict(self):
         out = dict(self._asdict())
@@ -185,9 +184,7 @@ def _relation(prev: Optional[CenterVersion],
 
 
 def _nine_range(visible: List[Any], start: int):
-    """课 69/70 三×三重组: 连续三组三单元各成次级别走势
-    (区间为组内极值并集), 返回三组区间交集 (zd, zg)(课 35 三重叠)。
-    """
+    """已通过九段共同重叠检查的窗口, 取三组价格包络交集作为候选范围。"""
     lows = []
     highs = []
     for offset in (0, 3, 6):
@@ -206,12 +203,10 @@ def track_center_lineage(units, as_of, next_level, upper_level=None):
     于输入的递归相邻级别名, 即新中枢所属级别, 不猜 K 线周期。
     upper_level: 可选, next_level 之上的递归相邻级别名; 提供时前后中枢
     在形成或延伸时首次符合课 20 定理二 higher_level 即产生 expanded_up
-    升级事件(上层中枢新身份、source_center_ids 来源谱系、波动交集
-    区间与确认时刻), 且同级别中枢延伸跨过 9 个组成单元时产生
-    reorganized 重组事件(课 69 九段延伸 + 课 70 多样性分解, 上层
-    中枢新身份、basis='nine_segment'、首九单元三×三交集快照,
-    旧身份不删除); 缺省两者均不产生, 其余行为不变。级别邻接由
-    调用方明示配置, 不猜 K 线周期。
+    候选事件。首次出现连续九单元共同重叠时产生 reorganized 候选
+    (basis='nine_segment', 首个合格窗口的三组包络交集, 原身份延续)。
+    缺省两者均不产生。候选的 confirmed_dt 只说明结构证据何时可见,
+    不确认更高级别走势类型。级别邻接由调用方明示配置, 不猜 K 线周期。
     返回 CenterLineage(centers, events)。内部逐到达批重放
     recurse._level_up_traced, 复杂度 O(n^2) 最坏时间, 输入应是
     走势类型序列, 不是逐笔原始行情。无跨调用缓存。
@@ -228,7 +223,7 @@ def track_center_lineage(units, as_of, next_level, upper_level=None):
     state = {}  # center_id -> [最新版本号, 最新延伸索引, 跨度起点索引]
     latest = {}  # center_id -> 最新快照(供新生关系基准)
     prev_center_id = None  # type: Optional[str]
-    reorganized = set()  # 已产生 reorganized 事件的同级别中枢身份
+    reorganized = set()  # 已产生首个重组候选的同级别中枢身份
     pending = {}  # 后枢身份 -> 形成时分离的前枢快照，首次触及时移除
 
     def expand(prev, current, batch):
@@ -280,6 +275,7 @@ def track_center_lineage(units, as_of, next_level, upper_level=None):
                             expand(prev, first, batch)
                         elif relation in ('up_continue', 'down_continue'):
                             pending[cid] = prev
+                previous_ext = st[1]
                 if ext > st[1]:
                     # extended: 保留形成身份, 新快照版本(课 20 定理一)
                     version = st[0] + 1
@@ -296,31 +292,27 @@ def track_center_lineage(units, as_of, next_level, upper_level=None):
                         expand(pending.pop(cid), snap, batch)
                 elif ext < st[1]:
                     raise ValueError('中枢跨度不能收缩, 可见前缀违反连续性')
-                if upper_level is not None and ext - start + 1 >= 9 \
-                        and cid not in reorganized:
-                    # reorganized: 课 69 九段延伸可看成高一级别中枢
-                    # (课 70 多样性分解, 结合律下连续三组三单元划分),
-                    # 旧身份不删除, 此后继续延伸(级别延续定理一)。
-                    reorganized.add(cid)
-                    zd, zg = _nine_range(visible, start)
-                    # 三组交集为空不构成高一级别中枢(课 35 须有交集);
-                    # 延伸前提下各组触及本级中枢区间且经共享端点连通,
-                    # 可证交集非空(至多退化为一点), 空交集为防御分支。
-                    if zd <= zg:
-                        span9 = visible[start:start + 9]
-                        upper_cid = _identity(
-                            [upper_level, _NINE_SEGMENT, span9[0].move_id])
-                        centers.append(CenterVersion(
-                            upper_cid, upper_level, 0, zd, zg,
-                            max(unit.high for unit in span9),
-                            min(unit.low for unit in span9),
-                            span9[0].start_dt, span9[-1].end_dt,
-                            tuple(unit.move_id for unit in span9), batch_dt))
-                        batch.append(CenterEvent(
-                            _identity([upper_level, upper_cid,
-                                       _REORGANIZED, 0]),
-                            _REORGANIZED, upper_cid, upper_level, 0,
-                            None, None, batch_dt, (cid,), _NINE_SEGMENT))
+                if (upper_level is None or cid in reorganized
+                        or ext == previous_ext or ext - start + 1 < 9):
+                    continue
+                # 同批可跨多个窗口, 仅查本批新增的末端, 不回写早先版本。
+                window = _first_nine_overlap(visible, start, ext + 1, previous_ext + 1)
+                if window is None:
+                    continue
+                reorganized.add(cid)
+                zd, zg = _nine_range(visible, window)
+                span9 = visible[window:window + 9]
+                upper_cid = _identity([upper_level, _NINE_SEGMENT, span9[0].move_id])
+                centers.append(CenterVersion(
+                    upper_cid, upper_level, 0, zd, zg,
+                    max(unit.high for unit in span9),
+                    min(unit.low for unit in span9),
+                    span9[0].start_dt, span9[-1].end_dt,
+                    tuple(unit.move_id for unit in span9), batch_dt))
+                batch.append(CenterEvent(
+                    _identity([upper_level, upper_cid, _REORGANIZED, 0]),
+                    _REORGANIZED, upper_cid, upper_level, 0,
+                    None, None, batch_dt, (cid,), _NINE_SEGMENT))
         batch.sort(key=lambda item: (_KIND_RANK[item.kind], item.center_id))
         events.extend(batch)
     return CenterLineage(tuple(centers), tuple(events))

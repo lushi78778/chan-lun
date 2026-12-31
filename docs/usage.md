@@ -346,7 +346,7 @@ ma5=...)` 时，MA5 必须按每个包含组最后原始下标对齐。
 首段与第三段是最初的两个 Z 段。`direction` 记录首段方向，`dd/gg` 取所有
 已归入中枢的同向 Z 段的最低点和最高点。反向段触及核心时先等待。下一同向段
 回到或触及核心时更新波动范围、`end_dt` 和跨度 `xd_count`，跨度包含其间
-反向段。达到九段只标记一次 `extended_9`。若回试完全脱离核心，前中枢结束于
+反向段。达到九段时 `extended_9` 记为真。若回试完全脱离核心，前中枢结束于
 上个 Z 段，连接段留在两个中枢之间，回试可参与下一中枢搜索。
 
 例如端点 55、40、48、42、65、56、64、57，首中枢核心为 [42,48]，
@@ -703,6 +703,14 @@ flip_confirm=0.5)` 返回吻事件。`alignment_series` 的 `up/down` 分别表�
 `counter_move.high > tri_pull.low`，才进入 `breakout`。相等时继续检查
 次级别三类点和中枢位置，仅触及则归入 `within`。小转大的必要条件
 `necessary_met` 由调用方提供的 `sub_bs3` 决定，不能凭破位确认转折。
+
+九段是课69的一种特殊分解。九个单元分别触及原中枢时，仍可能没有一个
+价格同时落在九个区间内。只有连续九段的最高低点不高于最低高点，
+才提示这种重组。`oscillation_monitor.upgrade_hint` 只提醒 Zn 数量。
+`expanded_up` 记录两枢波动扩展，`reorganized` 记录九段重组候选。
+两者都不能直接作为已完成走势再递归。按课35构造一般中枢时，检查三个
+连续、同级、已完成走势类型的交集，无须等九段。需要上层完成走势时，
+将已确认的次级类型交给 `confirm_level_up`，逐级使用其完成结果。
 
 `classify_gap` 使用截至观察时刻的原始 K 线。回补当根及此后尚未创新极值时，
 默认返回 `pending`，等待更多证据。若向上缺口回补后再创新高，或向下
@@ -1153,7 +1161,7 @@ dot = causal_graph_dot(lineage=lineage, round_chain=chain, title='demo')
 
 | 入口 | 返回 | 内容 |
 |---|---|---|
-| `track_center_lineage` | `CenterLineage(centers, events)` | 中枢事件流与快照版本链（课20/35）：`formed`/`extended`/`expanded_up`/`reorganized` 事件按到达批时刻、批内 kind 序、身份字典序排序；旧版本冻结不回写，`snapshot` 按身份+版本号取冻结快照 |
+| `track_center_lineage` | `CenterLineage(centers, events)` | 同级中枢及上层候选的事件流与快照版本链（课20/35/69）：`formed`/`extended`/`expanded_up`/`reorganized` 事件按到达批时刻、批内 kind 序、身份字典序排序；旧版本冻结不回写，`snapshot` 按身份+版本号取冻结快照 |
 | `track_rounds` | `RoundChain(rounds, unresolved_move_ids)` | 每个自动一类候选开启一轮（课101/108）：`Round` 含锚点（`round_id` 即 `point_id`）、双中枢、课108构造状态、按 `context_id` 归属的二/三类点与同侧移交时刻 `handed_over_dt`（None=尚未移交）；平端点原样上报不删段拼接 |
 | `causal_graph_dot` | `str`（DOT 文本） | `CenterLineage`/`RoundChain` 的确定性 Graphviz 投影；只投影数据中的身份、关系与时刻，不在图里推导新结论；同输入同输出 |
 

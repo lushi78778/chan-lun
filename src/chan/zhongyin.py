@@ -49,7 +49,7 @@
 import math
 from typing import Any, Dict, List, Optional, Tuple
 
-from chan._intervals import _find_center, _overlap_center, _range3
+from chan._intervals import _find_center, _first_nine_overlap, _overlap_center, _range3
 
 __all__ = [
     "ZhongYinResult",
@@ -61,7 +61,7 @@ __all__ = [
     "UPGRADE_UNITS",
 ]
 
-# 中枢参与单元数达 9 即升级提示(课 20/69 九段口径, 与 zs 模块一致)
+# 课69连续九段共同重叠的特例
 UPGRADE_UNITS = 9
 
 
@@ -74,8 +74,7 @@ class ZhongYinResult(object):
                        "ended":  第三类买卖点出现, 中阴结束
         center      -- (zd, zg) 高一级别中枢区间, 未成为 None
         n_units     -- 中枢参与单元数(组成 3 段 + 延伸段)
-        upgraded    -- 参与单元数达 9 段(中枢升级, 课 89"搞成30分钟
-                       中枢就按 30 分钟的第三买卖点处理")
+        upgraded    -- 出现连续九段共同重叠的重组提示, 不证明级别或走势完成
         leave_start -- 离开段首单元索引(挂起未确认), 无则 None
         end_signal  -- ("bs3", "up"/"down"): 第三类买卖点方向; 未结束
                        None。防御分支 ("bs3", "none") 在输入几何上
@@ -131,7 +130,7 @@ def track_zhongyin(units):
            回抽整体在中枢上方 -> ("bs3", "up"), 下方 -> ("bs3",
            "down"), stage="ended"(课 89"总要面临某一个级别的第三
            买卖点去结束这个中枢震荡");
-        5. 参与单元数达 9 -> 升级提示(按升级后级别继续同样处理)。
+        5. 连续九个参与单元有共同交集 -> 重组提示, 离开打断连续性。
         6. 单元耗尽 -> 终态即当前阶段(无未来函数)。
     """
     n = len(units)
@@ -145,6 +144,8 @@ def track_zhongyin(units):
 
     center = _range3(units, j)
     events = [(j, "center_formed")]  # type: List[Tuple[int, str]]
+    upgraded = False
+    run_start = j
     n_units = 3                       # 组成三段
     leave_start = None                # 离开段首单元索引(挂起)
     end_signal = None                 # type: Optional[Tuple[str, str]]
@@ -161,13 +162,15 @@ def track_zhongyin(units):
             else:
                 events.append((k, "extend"))
             n_units += 1
-            if n_units == UPGRADE_UNITS:
-                # 恰 9 段一次升级标记(与 zs.track_zs 口径一致)
+            if (not upgraded and k + 1 - run_start >= UPGRADE_UNITS
+                    and _first_nine_overlap(units, run_start, k + 1, k) is not None):
+                upgraded = True
                 events.append((k, "upgrade"))
         else:
             if leave_start is None:
                 # 首个脱离中枢区间的单元: 离开挂起
                 leave_start = k
+                run_start = k + 1
                 events.append((k, "leave_pending"))
             else:
                 # 离开后的下一单元仍不回中枢 = 回抽不回中枢区间,
@@ -185,7 +188,6 @@ def track_zhongyin(units):
         last = k
         k += 1
 
-    upgraded = n_units >= UPGRADE_UNITS
     if end_signal is not None:
         stage = "ended"
     else:

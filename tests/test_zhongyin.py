@@ -77,14 +77,18 @@ class TestTrackZhongYin(unittest.TestCase):
         self.assertIn((3, "extend"), r.events)
 
     def test_upgrade_nine_units(self):
-        """参与单元达 9 段: 升级标记(课 89'搞成30分钟中枢')"""
+        """连续九单元共同重叠才提示重组"""
         # Z=(2,4), 再叠 6 个重叠单元 -> 参与数 3+6=9
         rows = [(0, 4), (1, 5), (2, 6)] + [(2.1, 3.9)] * 6
         r = track_zhongyin([U(a, b) for a, b in rows])
         self.assertTrue(r.upgraded)
         self.assertEqual(r.n_units, UPGRADE_UNITS)
         self.assertIn((8, "upgrade"), r.events)
-        self.assertEqual(r.stage, "center")  # 升级不结束中阴
+        self.assertEqual(r.stage, "center")  # 提示不结束中阴
+        rows[-2:] = [(2, 2.5), (3, 4)]
+        r = track_zhongyin([U(a, b) for a, b in rows])
+        self.assertEqual(r.n_units, 9)
+        self.assertFalse(r.upgraded)
 
     def test_leave_pending_exhausted(self):
         """离开挂起后单元耗尽: 中阴持续"""

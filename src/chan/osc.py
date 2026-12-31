@@ -76,7 +76,7 @@ class OscReport(object):
         status    -- "empty" 无单元 / "in_range" 全部 Zn 未超越
                      (课 92 必然关系: Zn 终须超越 A 或 B, 否则
                      永无第三类买卖点) / "breaking" 已有超越
-        upgrade_hint -- Zn 数达 9, 次级别将升级
+        upgrade_hint -- Zn 数达 9 的计数提醒, 不确认级别
         wedge     -- "rising_wedge": 全部 Zn 持续抬升但从未超越 B
                      (上升楔型诱多, 突然变盘风险; 非仅尾部单调);
                      "falling_wedge" 镜像(下降楔型诱空); None 无
@@ -161,7 +161,7 @@ def oscillation_monitor(center, units):
 
     有限价格按十进制表示比较中点，等轴中性，触沿不超越。
     输出口径见 OscReport; 原文"超越不构成三买三卖则大概率级别
-    扩展"由调用方结合 chan.zs 升级事件确认, 本报告只给提示。
+    扩展"须另核实递归结构, 本报告只给提示。
     """
     a, b = float(center[0]), float(center[1])
     # 两对端点的十进制和可能相等而浮点和不同。仅展示时转回 float。

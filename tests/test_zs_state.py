@@ -321,6 +321,13 @@ class TestTrackZs(unittest.TestCase):
         self.assertEqual(len(ups), 1)
         self.assertEqual(ups[0].index, 8)
         self.assertEqual(ups[0].detail["xd_count"], 9)
+        # 第六段最高 8、第八段最低 8.5, 跨度达九但无共同交集。
+        rows = self.ROWS_EXTEND12[:6] + [("up", 2, 10, 24, 28),
+                                        ("down", 10, 8.5, 28, 32),
+                                        ("up", 8.5, 9, 32, 36)]
+        counted, hints = track_zs(mk_xds(rows))
+        self.assertTrue(counted[0].extended_9)
+        self.assertEqual(hints[-1].kind, "extend")
         # 中枢本身: 与既有 find_zs 口径一致(回归锚)
         self.assertEqual(len(zss), 1)
         self.assertEqual(zss[0].zd, 4.0)

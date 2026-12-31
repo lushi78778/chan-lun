@@ -290,6 +290,18 @@ docstring 与模块测试。
 离开和首次回试。截断窗口缺少起笔时跳过该枢的三类点。此条件也适用于
 `analyze_bars` 的笔级输出。已有确认上下文的 `find_third_points` 不变。
 
+1.3.0 起，`ZS.extended_9` 表示跨度达到九段。`upgrade_9` 要求已纳入
+中枢的连续九段存在共同价格，首次满足时发一次。事件的 `index` 为
+确认延伸时的位置，`detail.window_start` 为窗口起点，`detail.xd_count`
+为当时跨度。`track_zhongyin` 的 `upgraded` 及 `upgrade` 要求连续九个
+参与单元共同重叠，离开后回到核心重新计连续窗口，累计数仍见 `n_units`。
+
+`CenterEvent.is_upper_candidate` 是只读派生属性，`expanded_up` 和
+`reorganized` 为真。序列化键集不变，读取字典时按 `kind` 区分。
+`reorganized` 取首个连续九单元共同重叠的窗口，身份取窗口首单元，
+候选区间取三组价格包络的交集。两个事件的确认时间均指候选证据可见，
+不提供上层走势完成时间。
+
 1.3.0 起，后枢延伸时首次触及前枢波动，`track_zs` 在当次 `extend`
 或 `upgrade_9` 的 `detail` 增记 `relation="expand"` 和 `expand_zs`。
 仅触沿时保留单点候选。`track_center_lineage` 指定 `upper_level`

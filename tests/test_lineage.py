@@ -384,7 +384,7 @@ class TestReorganized(unittest.TestCase):
     ZERO = [120, 110, 115, 108, 114, 112, 114, 118, 114, 116]
 
     def test_nine_segment_reorganized_event(self):
-        """跨过九单元触发一次重组: 上层新身份、三×三交集快照与来源。"""
+        """九单元共同重叠触发一次重组候选: 上层新身份、三×三交集快照与来源。"""
         units, now = sample(self.NINE)
         lineage = track_center_lineage(units, now, 'main', 'trend')
         reorgs = [e for e in lineage.events if e.kind == 'reorganized']
@@ -421,8 +421,8 @@ class TestReorganized(unittest.TestCase):
         self.assertTrue(all(e.basis is None for e in lineage.events))
         self.assertEqual(len(lineage.events), 11)
 
-    def test_reorganized_not_fired_below_nine(self):
-        """第八单元处无重组, 第九单元批触发(课69 九段), 前缀零回写。"""
+    def test_reorganized_waits_for_common_overlap(self):
+        """仅在连续九单元共同重叠时提示重组, 前缀零回写。"""
         units, now = sample(self.NINE)
         prefix8 = track_center_lineage(units, units[7].confirmed_dt,
                                        'main', 'trend')
@@ -433,6 +433,18 @@ class TestReorganized(unittest.TestCase):
         self.assertEqual(full.centers[:len(prefix8.centers)], prefix8.centers)
         reorg = [e for e in full.events if e.kind == 'reorganized'][0]
         self.assertGreater(full.events.index(reorg), len(prefix8.events) - 1)
+
+        # 前九段均触及 [4,9], 但第六段最高 5、第八段最低 8。
+        # 三组包络相交仍不足。第 7 至 15 段才有共同交集。
+        units, now = sample([1, 10, 4, 9, 3, 5, 4, 9, 8, 10, 7, 9, 7, 9, 7, 9])
+        early = track_center_lineage(units, units[13].confirmed_dt, 'main', 'trend')
+        self.assertFalse(any(e.is_upper_candidate for e in early.events))
+        full = track_center_lineage(units, now, 'main', 'trend')
+        self.assertEqual(full.events[:len(early.events)], early.events)
+        event, = [e for e in full.events if e.is_upper_candidate]
+        self.assertEqual(event.confirmed_dt, units[14].confirmed_dt)
+        self.assertEqual(full.snapshot(event.center_id, 0).unit_ids,
+                         tuple(u.move_id for u in units[6:]))
 
     def test_lower_identity_continues_after_reorganized(self):
         """重组后原身份继续延伸(级别延续定理一), 旧身份不删除。"""

@@ -17,8 +17,8 @@ chan.zs —— 中枢识别(线段重叠)、走势类型与中枢状态机
      A、B、C 中 A、C 是 Z 段。后续反向段可跨沿离开, 先不归入中枢;
      下一同向 Z 段回到或触及核心才确认延伸。完全脱离核心的回试
      参与新中枢搜索, 两中枢之间的连接段不计入任一中枢波动。
-     延伸达 9 段(3x3)构成大一级别中枢(课69: "九段可延伸成5分钟中枢,
-     可不等于5分钟中枢就一定是九段"——九段是升级的充分特例)。
+     extended_9 只记跨度。课69连续九段全部重合时提示重组候选,
+     级别递归另按课35核对三个连续已完成走势类型及其交集。
 
   中枢新生(课20): 后续线段与中枢区间不重叠 -> 当前中枢完成, 开始
      构造新中枢。前后同级别中枢的方向关系由中枢中心定理二判定:
@@ -47,7 +47,7 @@ from __future__ import print_function
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from chan._intervals import _range3
+from chan._intervals import _first_nine_overlap, _range3
 
 
 class ZS(object):
@@ -63,7 +63,7 @@ class ZS(object):
         direction: 形成中枢的第一线段方向(记录中枢的"来源方向")。
         xd_count: 首段至最近确认的 Z 段的总段数(含其间反向段)。
             扩展候选则记录参与交集的单元数(2 或 3)。
-        extended_9: 是否延伸达到 9 段(更大级别中枢, 仅标记不另处理)。
+        extended_9: 是否延伸达到 9 段(仅计数)。
     """
 
     __slots__ = ["zd", "zg", "gg", "dd", "start_dt", "end_dt",
@@ -79,7 +79,7 @@ class ZS(object):
         self.end_dt = end_dt
         self.direction = direction   # 形成中枢的第一线段方向
         self.xd_count = n
-        self.extended_9 = False      # 是否延伸达到 9 段(更大级别)
+        self.extended_9 = False      # 是否延伸达到 9 段
 
     def to_dict(self) -> Dict[str, Any]:
         """转 dict(测试/存档用), dt 统一转字符串"""
@@ -95,7 +95,7 @@ class ZsEvent(object):
     kind 取值:
         "form"      中枢成立: 前三个连续次级别段重叠部分确定(课20);
         "extend"    中枢延伸: 后续 Z 段区间与 [ZD,ZG] 有重叠(定理一);
-        "upgrade_9" 延伸达 9 段, 构成大一级别中枢(课69 九段特例);
+        "upgrade_9" 连续九段有共同交集, 提示重组候选(不确认级别);
         "complete"  中枢完成: 某段完全离开 [ZD,ZG], "必然产生高级别的
                     走势中枢或趋势及延续"(定理一), detail.leave_dir
                     记录离开方向("up"/"down");
@@ -253,7 +253,7 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
         1. 滑动窗口取连续三段 a/b/c, 重叠(ZD<=ZG) -> emit form;
         2. 触及核心的反向段待定。下一同向 Z 段触及核心时, 跨度
            含其间反向段, 只在 Z 段时点 emit extend, 不回填事件。
-           段数达 9 -> emit upgrade_9(课69 九段特例, 仅发一次);
+           首次发现连续九段共同重叠 -> emit upgrade_9(每枢一次);
         3. 某段与 [ZD,ZG] 完全不重叠 -> 中枢完成, emit complete
            (leave_dir=离开方向; 定理一: "必然产生高级别的走势中枢
            或趋势及延续"), 该段参与下一中枢构造;
@@ -305,6 +305,7 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
         i += 3
         # 中枢延伸/完成
         last_index = i - 1
+        hinted = False
         while i < n:
             xd = xds[i]
             if _overlap_zs(xd, zs):
@@ -318,12 +319,16 @@ def track_zs(xds: List[Any]) -> Tuple[List[ZS], List[ZsEvent]]:
                 zs.dd = min(zs.dd, xd.low)
                 zs.end_dt = xd.end_dt
                 zs.xd_count = i - first_index + 1
+                zs.extended_9 = zs.xd_count >= 9
+                # 一次确认可能纳入多个单元, 只检查本次新增的九段窗口。
+                window = None
+                if zs.extended_9 and not hinted:
+                    window = _first_nine_overlap(xds, first_index, i + 1, last_index + 1)
                 last_index = i
-                if zs.xd_count >= 9 and not zs.extended_9:
-                    # 课69: 九段延伸构成大一级别中枢(仅此一次发事件)
-                    zs.extended_9 = True
+                if window is not None:
+                    hinted = True
                     events.append(ZsEvent("upgrade_9", i, xd.end_dt,
-                                          {"xd_count": 9}))
+                                          {"xd_count": zs.xd_count, "window_start": window}))
                 else:
                     events.append(ZsEvent(
                         "extend", i, xd.end_dt,
