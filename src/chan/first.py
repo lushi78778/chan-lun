@@ -5,7 +5,7 @@
 同方向柱面积小于A。这里A取最后两中枢的连接段、C取最后离开段;
 课27排除单中枢盘整背驰。输入为真实已完成的相邻次级走势, 先用
 confirm_level_up生成完成趋势; 不能把单笔、末段或历史端点当确认。
-只覆盖能从f2追溯两个波动区间严格分离中枢及同向连接/离开段的
+只覆盖能从f2追溯所有相邻中枢波动严格同向分离及同向连接/离开段的
 保守子集。输出method=macd_area, 是辅助候选, 不是严格背驰证明。
 """
 from collections import namedtuple
@@ -85,6 +85,27 @@ def _tail(units, span, direction):
     return None
 
 
+def _trend_waves(units, spans, direction):
+    """课18、20、37：逐对核实整段趋势，末两枢的回试边界另供力度比较。
+
+    至少两个同级中枢。沿用各枢起点至最后反向回试的波动范围，
+    排除跨沿连接段。触及也算重叠。只有末两枢需要回试边界定位比较段。
+    """
+    ends = [_tail(units, span, direction) for span in spans]
+    if len(ends) < 2 or None in ends[-2:]:
+        return None
+    ranges = []
+    for span, end in zip(spans, ends):
+        # 前序中枢若形成后未见反向回试，仍有形成三单元的实际波动。
+        if end is None:
+            end = span[1]
+        wave = units[span[0]:end+1]
+        ranges.append((min(u.low for u in wave), max(u.high for u in wave)))
+    separated = all(low > prev_high if direction == 'up' else high < prev_low
+                    for (prev_low, prev_high), (low, high) in zip(ranges, ranges[1:]))
+    return ends[-2], ends[-1], separated, ranges[-1]
+
+
 def _positive_area(values, sign):
     """同向浮点柱准确求和；正项溢出时保留原有inf/NaN比较语义。"""
     terms = [max(sign * float(value), 0.0) for value in values]
@@ -140,23 +161,20 @@ def scan_first_points(units, bars, as_of, level, zero_axis_ratio=0.005):
         pair = next((m, spans) for m, spans in zip(decomposed, traces)
                     if m.complete and m.start_dt == trend.start_dt)
         move, spans = pair
-        previous, last = spans[-2:]
-        prev_end, last_end = _tail(prefix, previous, trend.kind), _tail(prefix, last, trend.kind)
-        if prev_end is None or last_end is None:
+        last = spans[-1]
+        waves = _trend_waves(prefix, spans, trend.kind)
+        if waves is None:
             excluded.append((trend.move_id, 'no_comparable_center_tail'))
             continue
+        prev_end, last_end, separated, (c_low, c_high) = waves
         reference = prefix[prev_end+1:last[0]]
         leave = prefix[last_end+1:move.seg_end+1]
         if not reference or not leave or _net(reference[0]) != trend.kind or _net(leave[-1]) != trend.kind:
             excluded.append((trend.move_id, 'no_directional_compare_legs'))
             continue
-        # 课20: 不仅ZD/ZG, 中枢周围波动也不得重叠。
-        p = prefix[previous[0]:prev_end+1]
         c = prefix[last[0]:last_end+1]
-        p_low, p_high = min(u.low for u in p), max(u.high for u in p)
-        c_low, c_high = min(u.low for u in c), max(u.high for u in c)
         up = trend.kind == 'up'
-        if not (c_low > p_high if up else c_high < p_low):
+        if not separated:
             excluded.append((trend.move_id, 'center_waves_overlap'))
             continue
         price = _price(leave[-1].end_price)

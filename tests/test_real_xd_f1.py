@@ -2289,11 +2289,16 @@ class TestY1RecursiveConsumers(unittest.TestCase):
         return chan.scan_strict_divergence(given,now,'recursive-F1',unavailable,'structural_guard')
 
     def _check(self,scan,audit,size):
-        candidate=next((c for c in audit['candidates'] if c[0]==size),None)
+        # 旧收据只比较末两枢。第二、三枢波动 [9332,9543] 与 [9108,9414]
+        # 重叠，第四枢出现后的五个旧候选均不满足课20的整段分离。
+        overlap = size in (20, 22, 23, 24, 25)
+        candidate=next((c for c in audit['candidates'] if c[0]==size and not overlap),None)
         expected=[]
         if size>=34:expected.append('no_compare_legs')
         if size==39:expected.append('not_trend')
-        if candidate is None:
+        if overlap:
+            expected.append('center_waves_overlap')
+        elif candidate is None:
             expected.append(next(reason for reason,counts in audit['open_skip_sizes'].items() if size in counts))
         self.assertEqual([reason for _,reason in scan.skipped],expected)
         self.assertEqual((scan.completed_types,scan.open_tail),(sum(s[-1]<size for s in audit['completed']),True))
@@ -2347,7 +2352,7 @@ class TestY1RecursiveConsumers(unittest.TestCase):
                           else audit['final_first_exclusions'])
                 self.assertEqual(tuple(reason for _,reason in first.exclusions),expected)
                 self.assertFalse(any(chan.analyze_point_chain(given,rows,now,'recursive-F1')))
-            self.assertEqual(tuple(candidates),audit['arrivals'][contract]['candidate_raw'])
+            self.assertEqual(tuple(candidates), ((907, 11), (1007, 12)) if contract == 'current' else ((946, 11),))
             done=chan.confirm_level_up(given,given[-1].confirmed_dt,'recursive-F1')
             self.assertEqual([len(t.unit_ids) for t in done],[31,7])
             self.assertEqual(tuple(len(t.evidence_ids) for t in done),audit['arrivals'][contract]['evidence_sizes'])
@@ -4819,11 +4824,12 @@ class TestConditionedOriginRawContracts(unittest.TestCase):
             (m1_source_consumers_input, [(0, 5), (6, 5), (11, 9), (20, 13)],
              [('down', True), ('consolidation', False)], {11, 12, 13, 15, 17, 19}),
             (m2_source_consumers_input, [(0, 3), (3, 3), (7, 7), (14, 11), (25, 5), (30, 7)],
-             [('down', True), ('down', True), ('consolidation', False)], {11, 13, 15, 16}),
+             # P、A 的波动 [1113,1207] 与 [1100,1140] 重叠，A、B 分离仍不足以确认整段趋势。
+             [('down', True), ('down', True), ('consolidation', False)], set()),
             (s3_source_consumers_input, [(0, 7), (8, 3)], [('up', False)], {12, 13, 14}),
             (None, [(0, 5), (6, 3), (10, 5), (16, 5), (23, 7), (31, 5), (36, 3)],
              [('down', True), ('consolidation', True), ('incomplete', False)],
-             {11, 20, 22, 23, 25}),
+             {11}),
         )
         for source, spans, types, candidates in cases:
             if source is None:

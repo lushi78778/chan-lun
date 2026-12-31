@@ -256,6 +256,13 @@ docstring 与模块测试。
 取整，也不增加量比门槛容差。贴近实际量比的自定义上限可能得到
 修正后的不同候选，升级须固定输入/参数逐前缀比较（见迁移指南）。
 
+1.3.0 起，`scan_strict_divergence` 与 `scan_first_points` 要求整段走势
+每对相邻同级中枢的波动均沿趋势方向严格分离。任一对触及或重叠时，
+严格扫描对完成项返回 `rejected/center_waves_overlap`，开放项计入
+`skipped`，一类辅助扫描计入 `exclusions`。完成项的 `trend=True` 仅指
+递归分解给出的方向分类，波动分离另见 `separated_centers`。前序中枢无回试时仍核对
+形成三单元的波动。末两枢缺少反向回试边界时，记录 `no_comparable_center_tail`，不推测分离关系。
+
 `scan_strict_divergence` 的仅关键字参数 `monotonic_force=False` 保持
 默认开放尾部不调用力度方法。设为 True 须同时提供固定对照、离开段
 累计不减的力度函数及方法名。开放段严格超过对照段时返回

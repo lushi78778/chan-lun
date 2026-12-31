@@ -20,7 +20,7 @@
 
 比较窗口(与first.py同构造): b=前中枢最后回抽之后至末中枢覆盖
 起点之前, c=末中枢最后回抽之后至走势终点; 中枢周围波动分离按
-课20用两中枢覆盖单元极值比较。与first.py的两处差异: 先验极值
+课20逐对比较整段趋势内相邻中枢的波动极值。与first.py的两处差异: 先验极值
 窗口取本趋势c首单元之前的全部单元(课37"创新高"为整段新极值,
 first.py只比末中枢波动); 不设比较段方向排除, c末单元为回抽时
 由internal_extreme_time_unknown细分(first.py粗粒度排除)。
@@ -101,7 +101,7 @@ from chan._intervals import _range3
 from chan._series import _finite_number
 from chan.bars import _bar_time
 from chan.completion import _visible_units, confirm_level_up
-from chan.first import _net, _tail
+from chan.first import _net, _tail, _trend_waves
 from chan.recurse import _level_up_traced
 from chan.second import _price, _time
 
@@ -229,33 +229,24 @@ def _new_extreme_state(leave, kind, prior_high, prior_low):
     return extreme < prior_low, price == extreme
 
 
-def _pivot_extremes(prefix, span, end):
-    units = prefix[span[0]:end+1]
-    return (min(_price(u.low) for u in units),
-            max(_price(u.high) for u in units))
-
-
 def _evaluate_completed(trend, move, prefix, spans, force_fn):
     """完成趋势结构条件评估: 依次判separated/new_extreme/
     leave_third_point, 首个否决即rejected; 结构闭合后按注入
     力度方法判confirmed/rejected/insufficient。不构成趋势背驰
     问题返回(None, skipped原因)。
     """
-    previous, last = spans[-2:]
+    last = spans[-1]
     direction = trend.kind
-    prev_end = _tail(prefix, previous, direction)
-    last_end = _tail(prefix, last, direction)
-    if prev_end is None or last_end is None:
+    waves = _trend_waves(prefix, spans, direction)
+    if waves is None:
         return None, 'no_comparable_center_tail'
+    prev_end, last_end, separated, _ = waves
     reference = prefix[prev_end+1:last[0]]
     leave = prefix[last_end+1:move.seg_end+1]
     if not reference or not leave:
         return None, 'no_compare_legs'
-    p_low, p_high = _pivot_extremes(prefix, previous, prev_end)
-    c_low, c_high = _pivot_extremes(prefix, last, last_end)
-    up = direction == 'up'
     conditions = [('trend', True)]
-    if not (c_low > p_high if up else c_high < p_low):
+    if not separated:
         # 课20: 不仅ZD/ZG, 中枢周围波动也不得重叠。
         return (STRICT_REJECTED, 'center_waves_overlap',
                 conditions + [('separated_centers', False)],
@@ -321,20 +312,17 @@ def _evaluate_open_tail(move, spans, prefix):
     """
     if len(spans) < 2 or move.kind not in ('up', 'down'):
         return None, 'not_two_separated_centers'
-    previous, last = spans[-2:]
+    last = spans[-1]
     direction = move.kind
-    prev_end = _tail(prefix, previous, direction)
-    last_end = _tail(prefix, last, direction)
-    if prev_end is None or last_end is None:
+    waves = _trend_waves(prefix, spans, direction)
+    if waves is None:
         return None, 'no_comparable_center_tail'
+    prev_end, last_end, separated, _ = waves
     reference = prefix[prev_end+1:last[0]]
     leave = prefix[last_end+1:]
     if not reference or not leave:
         return None, 'no_compare_legs'
-    p_low, p_high = _pivot_extremes(prefix, previous, prev_end)
-    c_low, c_high = _pivot_extremes(prefix, last, last_end)
-    up = direction == 'up'
-    if not (c_low > p_high if up else c_high < p_low):
+    if not separated:
         return None, 'center_waves_overlap'
     zd, zg = [_price(v) for v in move.centers[-1]]
     if zd == zg:
